@@ -1,4 +1,4 @@
-package org.allright.serveruser.global.exceptiom;
+package org.allright.serveruser.global.exception;
 
 import org.springframework.http.HttpStatus;
 

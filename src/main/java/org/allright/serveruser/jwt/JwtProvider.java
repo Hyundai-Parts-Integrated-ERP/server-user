@@ -1,0 +1,94 @@
+package org.allright.serveruser.jwt;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.allright.serveruser.exception.UserErrorCode;
+import org.allright.serveruser.global.exception.BusinessException;
+import org.allright.serveruser.global.exception.CommonErrorCode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.crypto.SecretKey;
+import java.util.Date;
+import java.util.UUID;
+
+@Component
+public class JwtProvider {
+
+    private final SecretKey key;
+    private final long accessTokenValidityMs;
+    private final long refreshTokenValidityMs;
+
+    public JwtProvider(
+            @Value("${jwt.secret}") String secret,
+            @Value("${jwt.access-token-validity.ms}") long accessTokenValidityMs,
+            @Value("${jwt.refresh-token-validity.ms}") long refreshTokenValidityMs
+    ) {
+        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        this.accessTokenValidityMs = accessTokenValidityMs;
+        this.refreshTokenValidityMs = refreshTokenValidityMs;
+    }
+
+    // 토큰 생성
+    public String createAccessToken(
+            String employeeNumber,
+            String role,
+            String tenancyType,
+            String tenancyCode
+    ) {
+        Date now = new Date();
+
+        return Jwts.builder()
+                .subject(employeeNumber)
+                .claim("type", "access")
+                .claim("role", role)
+                .claim("tenancyType", tenancyType)
+                .claim("tenancyCode", tenancyCode)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + accessTokenValidityMs))
+                .signWith(key)
+                .compact()
+                ;
+    }
+
+    public String createRefreshToken(String employeeNumber) {
+        Date now = new Date();
+
+        return Jwts.builder()
+                .subject(employeeNumber)
+                .id(UUID.randomUUID().toString())
+                .claim("type", "refresh")
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + refreshTokenValidityMs))
+                .signWith(key)
+                .compact()
+                ;
+    }
+
+    public boolean isRefreshToken(Claims claims) {
+        return "refresh".equals(claims.get("type", String.class));
+    }
+
+    // 토큰에서 Claim 정보 추출. 토큰 검증 포함
+    public Claims parseClaims(String token) {
+        try {
+            return Jwts.parser()
+                    .verifyWith(key)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload()
+                    ;
+        } catch (ExpiredJwtException e) {
+            throw new BusinessException(UserErrorCode.TOKEN_EXPIRED, e);       // 만료
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BusinessException(CommonErrorCode.UNAUTHENTICATED, e);   // 위조, 형식 오류
+        }
+    }
+
+    public long getAccessTokenValiditySeconds() { return accessTokenValidityMs / 1000; }
+    public long getRefreshTokenValiditySeconds() { return refreshTokenValidityMs / 1000; }
+}
