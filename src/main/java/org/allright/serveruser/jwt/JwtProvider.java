@@ -34,7 +34,7 @@ public class JwtProvider {
             String employeeNumber,
             String role,
             String tenancyType,
-            String tenancyName
+            String tenancyCode
     ) {
         Date now = new Date();
 
@@ -42,7 +42,7 @@ public class JwtProvider {
                 .subject(employeeNumber)
                 .claim("role", role)
                 .claim("tenancyType", tenancyType)
-                .claim("tenancyName", tenancyName)
+                .claim("tenancyCode", tenancyCode)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + accessTokenValidityMs))
                 .signWith(key)

@@ -2,6 +2,7 @@ package org.allright.serveruser.entity;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -70,23 +71,25 @@ public class User {
         updatedAt = LocalDateTime.now();
     }
 
-    public static User of(
+    @Builder
+    private User(
             String employeeNumber, String name, String encodedPassword,
             TenancyType tenancyType, String tenancyCode, String tenancyName,
             Role role, String position, UserStatus status, LocalDateTime createdAt
     ) {
-        User user = new User();
-        user.employeeNumber = employeeNumber;
-        user.name = name;
-        user.password = encodedPassword;
-        user.tenancyType = tenancyType;
-        user.tenancyCode = tenancyCode;
-        user.tenancyName = tenancyName;
-        user.role = role;
-        user.position = position;
-        user.status = status;
-        user.createdAt = createdAt;
+        this.employeeNumber = employeeNumber;
+        this.name = name;
+        this.password = encodedPassword;
+        this.tenancyType = tenancyType;
+        this.tenancyCode = tenancyCode;
+        this.tenancyName = tenancyName;
+        this.role = role;
+        this.position = position;
+        this.status = status;
+        this.createdAt = createdAt;
+    }
 
-        return user;
+    public void updateLastLogin() {
+        this.lastLoginAt = LocalDateTime.now();
     }
 }

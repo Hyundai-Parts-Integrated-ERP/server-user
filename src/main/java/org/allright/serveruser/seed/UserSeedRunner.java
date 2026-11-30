@@ -1,8 +1,8 @@
 package org.allright.serveruser.seed;
 
 import com.opencsv.CSVReader;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.entity.Role;
 import org.allright.serveruser.entity.TenancyType;
 import org.allright.serveruser.entity.User;
@@ -15,6 +15,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -25,6 +26,7 @@ import java.util.Map;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class UserSeedRunner implements CommandLineRunner {
@@ -69,10 +71,23 @@ public class UserSeedRunner implements CommandLineRunner {
                 }
 
                 // 같은 비밀번호여도 salt가 다르므로 사용자마자 따로 해싱
-                String encoded = passwordEncoder.encode("password1234");
+                String encoded = passwordEncoder.encode("pass1234");
 
-                userRepository.save(User.of(employeeNumber, name, encoded, type, code,
-                        tenancyName, role, position, status, createdAt));
+                userRepository.save(User.builder()
+                        .employeeNumber(employeeNumber)
+                        .name(name)
+                        .encodedPassword(encoded)
+                        .tenancyType(type)
+                        .tenancyCode(code)
+                        .tenancyName(tenancyName)
+                        .role(role)
+                        .position(position)
+                        .status(status)
+                        .createdAt(createdAt)
+                        .build()
+                );
+
+                log.info("마스터 사용자 시드 등록 employeeNumber={} role={}", employeeNumber, role);
             }
         }
     }
