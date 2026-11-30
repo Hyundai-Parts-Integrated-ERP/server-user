@@ -1,0 +1,92 @@
+package org.allright.serveruser.entity;
+
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "users")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, unique = true, length=10)
+    private String employeeNumber;
+
+    @Column(nullable = false, length = 10)
+    private String name;
+
+    @Column(length = 50)
+    private String email;
+
+    @Column(nullable = false)
+    private String password;
+    private Boolean passwordChangedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 50)
+    private TenancyType tenancyType;
+
+    @Column(nullable = false, length = 30)
+    private String tenancyCode;
+
+    @Column(nullable = false, length = 50)
+    private String tenancyName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 50)
+    private Role role;
+
+    @Column(length = 20)
+    private String position;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private UserStatus status = UserStatus.PENDING;
+
+    private LocalDateTime lastLoginAt;
+
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(nullable = false)
+    private LocalDateTime updatedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    public static User of(
+            String employeeNumber, String name, String encodedPassword,
+            TenancyType tenancyType, String tenancyCode, String tenancyName,
+            Role role, String position, UserStatus status, LocalDateTime createdAt
+    ) {
+        User user = new User();
+        user.employeeNumber = employeeNumber;
+        user.name = name;
+        user.password = encodedPassword;
+        user.tenancyType = tenancyType;
+        user.tenancyCode = tenancyCode;
+        user.tenancyName = tenancyName;
+        user.role = role;
+        user.position = position;
+        user.status = status;
+        user.createdAt = createdAt;
+
+        return user;
+    }
+}
