@@ -22,7 +22,7 @@ public record LoginResponse(
                 .tokenType("Bearer")
                 .expiresIn(expiresIn)
                 .refreshExpiresIn(refreshExpiresIn)
-                .passwordChangeRequired(user.isTemporaryPassword())
+                .passwordChangeRequired(user.isPasswordChangeRequired())
                 .user(UserResponse.from(user))
                 .build();
     }
