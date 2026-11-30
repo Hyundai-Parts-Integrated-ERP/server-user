@@ -14,6 +14,11 @@ pipeline {
             steps {
                 sh '''
                     set -eu
+                    set +x
+                    export SERVER_PORT=0
+                    export REDIS_HOST=127.0.0.1
+                    export REDIS_PORT=6379
+                    export JWT_SECRET="$(openssl rand -base64 32)"
                     export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
                     db_id="$(docker run -d --rm \
                         -e POSTGRES_PASSWORD \
