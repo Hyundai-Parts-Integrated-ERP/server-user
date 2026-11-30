@@ -16,4 +16,9 @@ spring:
     open-in-view: false
 
 server:
-  port: ${SERVER_PORT:8082}
+  port: ${SERVER_PORT}
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-validity:
+    ms: ${JWT_ACCESS_VALIDITY_MS:1800000}    # 30분
