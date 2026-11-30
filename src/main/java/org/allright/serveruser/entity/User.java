@@ -92,4 +92,5 @@ public class User {
     public void updateLastLogin() {
         this.lastLoginAt = LocalDateTime.now();
     }
+    public boolean isTemporaryPassword() { return passwordChangedAt == null; }
 }
