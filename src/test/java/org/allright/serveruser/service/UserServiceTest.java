@@ -1,0 +1,146 @@
+package org.allright.serveruser.service;
+
+import org.allright.serveruser.dto.ChangePasswordRequest;
+import org.allright.serveruser.entity.Role;
+import org.allright.serveruser.entity.TenancyType;
+import org.allright.serveruser.entity.User;
+import org.allright.serveruser.entity.UserStatus;
+import org.allright.serveruser.exception.UserErrorCode;
+import org.allright.serveruser.global.exception.BusinessException;
+import org.allright.serveruser.repository.RefreshTokenRepository;
+import org.allright.serveruser.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(MockitoExtension.class)
+class UserServiceTest {
+
+    private static final String EMPLOYEE_NUMBER = "HQ001";
+    private static final String CURRENT_PASSWORD = "currentPassword1234";
+    private static final String NEW_PASSWORD = "newPassword1234";
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
+
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private UserService userService;
+
+    @BeforeEach
+    void setUp() {
+        userService = new UserService(
+                userRepository, refreshTokenRepository, passwordEncoder);
+    }
+
+    private User createUser(UserStatus status) {
+        return User.builder()
+                .employeeNumber(EMPLOYEE_NUMBER)
+                .name("홍길동")
+                .encodedPassword(passwordEncoder.encode(CURRENT_PASSWORD))
+                .tenancyType(TenancyType.HQ)
+                .tenancyCode("HQ")
+                .tenancyName("본사")
+                .role(Role.HQ_STAFF)
+                .status(status)
+                .build();
+    }
+
+    @Nested
+    @DisplayName("changePassword")
+    class ChangePassword {
+
+        @Test
+        @DisplayName("성공: 새 비밀번호로 저장되고, 리프레시 토큰이 폐기된다")
+        void 비밀번호_변경_성공() {
+            User user = createUser(UserStatus.ACTIVE);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            userService.changePassword(EMPLOYEE_NUMBER,
+                    new ChangePasswordRequest(CURRENT_PASSWORD, NEW_PASSWORD));
+
+            assertThat(passwordEncoder.matches(NEW_PASSWORD, user.getPassword())).isTrue();
+            assertThat(user.getPassword()).isNotEqualTo(NEW_PASSWORD);
+            assertThat(user.isTemporaryPassword()).isFalse();
+            verify(refreshTokenRepository).deleteByEmployeeNumber(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("성공: PENDING 사용자는 변경 후 ACTIVE가 된다")
+        void PEDING_TO_ACTIVE() {
+            User user = createUser(UserStatus.PENDING);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            userService.changePassword(EMPLOYEE_NUMBER,
+                    new ChangePasswordRequest(CURRENT_PASSWORD, NEW_PASSWORD));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        }
+
+        @Test
+        @DisplayName("실패: 사용자가 없으면 USER_NOT_FOUND")
+        void 사용자를_찾을_수_없다() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> userService.changePassword(EMPLOYEE_NUMBER,
+                    new ChangePasswordRequest(CURRENT_PASSWORD, NEW_PASSWORD)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("실패: 현재 비밀번호가 틀리면 INVALID_CURRENT_PASSWORD, 비밀번호는 그대로")
+        void 현재_비밀번호가_틀릴_경우() {
+            User user = createUser(UserStatus.ACTIVE);
+            String before = user.getPassword();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> userService.changePassword(EMPLOYEE_NUMBER,
+                    new ChangePasswordRequest("wrong-password", NEW_PASSWORD)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.INVALID_CURRENT_PASSWORD);
+
+            assertThat(user.getPassword()).isEqualTo(before);
+            verify(refreshTokenRepository, never()).deleteByEmployeeNumber(anyString());
+        }
+
+        @Test
+        @DisplayName("실패: 새 비밀번호가 현재와 같으면 SAME_AS_CURRENT_PASSWORD")
+        void 새_비밀번호가_같은_경우() {
+            User user = createUser(UserStatus.ACTIVE);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> userService.changePassword(EMPLOYEE_NUMBER,
+                    new ChangePasswordRequest(CURRENT_PASSWORD, CURRENT_PASSWORD)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.SAME_AS_CURRENT_PASSWORD);
+
+            verify(refreshTokenRepository, never()).deleteByEmployeeNumber(anyString());
+        }
+    }
+}

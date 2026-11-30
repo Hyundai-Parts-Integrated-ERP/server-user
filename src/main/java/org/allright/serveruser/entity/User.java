@@ -29,7 +29,8 @@ public class User {
 
     @Column(nullable = false)
     private String password;
-    private Boolean passwordChangedAt;
+
+    private LocalDateTime passwordChangedAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
@@ -93,4 +94,13 @@ public class User {
         this.lastLoginAt = LocalDateTime.now();
     }
     public boolean isTemporaryPassword() { return passwordChangedAt == null; }
+
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+        this.passwordChangedAt = LocalDateTime.now();
+
+        if (this.status == UserStatus.PENDING) {
+            this.status = UserStatus.ACTIVE;
+        }
+    }
 }
