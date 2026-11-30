@@ -19,6 +19,8 @@ public enum UserErrorCode implements ErrorCode {
     // 토큰
     TOKEN_EXPIRED(
             HttpStatus.UNAUTHORIZED, "TOKEN_EXPIRED", "토큰이 만료되었습니다."),
+    REFRESH_TOKEN_INVALID(
+            HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_INVALID", "유효하지 않은 리프레시 토큰입니다."),
 
     // 시드
     BRANCH_NAME_NOT_FOUND(

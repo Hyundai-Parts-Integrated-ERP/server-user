@@ -43,6 +43,9 @@ dependencies {
     // CSV
     implementation 'com.opencsv:opencsv:5.9'
     implementation 'org.springframework.security:spring-security-crypto'
+
+    // Redis
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 }
 
 tasks.named('test') {
