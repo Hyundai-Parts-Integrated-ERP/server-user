@@ -1,6 +1,7 @@
 package org.allright.serveruser.service;
 
 import org.allright.serveruser.dto.ChangePasswordRequest;
+import org.allright.serveruser.dto.MyInfoResponse;
 import org.allright.serveruser.entity.Role;
 import org.allright.serveruser.entity.TenancyType;
 import org.allright.serveruser.entity.User;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +36,8 @@ class UserServiceTest {
     private static final String EMPLOYEE_NUMBER = "HQ001";
     private static final String CURRENT_PASSWORD = "currentPassword1234";
     private static final String NEW_PASSWORD = "newPassword1234";
+    private static final LocalDateTime CREATED_AT = LocalDateTime
+            .of(2026, 1, 1, 9, 0);
 
     @Mock
     private UserRepository userRepository;
@@ -59,7 +63,9 @@ class UserServiceTest {
                 .tenancyCode("HQ")
                 .tenancyName("본사")
                 .role(Role.HQ_STAFF)
+                .position("대리")
                 .status(status)
+                .createdAt(CREATED_AT)
                 .build();
     }
 
@@ -141,6 +147,73 @@ class UserServiceTest {
                     .isEqualTo(UserErrorCode.SAME_AS_CURRENT_PASSWORD);
 
             verify(refreshTokenRepository, never()).deleteByEmployeeNumber(anyString());
+        }
+    }
+
+    @Nested
+    @DisplayName("getMyInfo")
+    class GetMyInfo {
+
+        @Test
+        @DisplayName("성공: 사용자 정보를 MyInfoResponse로 돌려준다.")
+        void 본인_정보_조회() {
+            User user = createUser(UserStatus.ACTIVE);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            MyInfoResponse response = userService.getMyInfo(EMPLOYEE_NUMBER);
+
+            assertThat(response.employeeNumber()).isEqualTo(EMPLOYEE_NUMBER);
+            assertThat(response.name()).isEqualTo("홍길동");
+            assertThat(response.role()).isEqualTo(Role.HQ_STAFF);
+            assertThat(response.tenancyType()).isEqualTo(TenancyType.HQ);
+            assertThat(response.tenancyCode()).isEqualTo("HQ");
+            assertThat(response.tenancyName()).isEqualTo("본사");
+            assertThat(response.position()).isEqualTo("대리");
+            assertThat(response.status()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(response.createdAt()).isEqualTo(CREATED_AT);
+        }
+
+        @Test
+        @DisplayName("성공: 로그인, 비밀번호 변경 이력이 없으면 해당 시각은 null")
+        void 이력_없는_사용자() {
+            User user = createUser(UserStatus.PENDING);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            MyInfoResponse response = userService.getMyInfo(EMPLOYEE_NUMBER);
+
+            assertThat(response.status()).isEqualTo(UserStatus.PENDING);
+            assertThat(response.lastLoginAt()).isNull();
+            assertThat(response.passwordChangedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("성공: 로그인, 비밀번호 변경 이력이 있으면 해당 시각을 반환한다.")
+        void 이력_있는_사용자() {
+            User user = createUser(UserStatus.ACTIVE);
+            user.updateLastLogin();
+            user.changePassword(passwordEncoder.encode(NEW_PASSWORD));
+
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(user));
+
+            MyInfoResponse response = userService.getMyInfo(EMPLOYEE_NUMBER);
+
+            assertThat(response.lastLoginAt()).isEqualTo(user.getLastLoginAt());
+            assertThat(response.passwordChangedAt()).isEqualTo(user.getPasswordChangedAt());
+        }
+
+        @Test
+        @DisplayName("실패: 사용자가 없으면 USER_NOT_FOUND")
+        void 사용자를_찾을_수_없다() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> userService.getMyInfo(EMPLOYEE_NUMBER))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND);
         }
     }
 }

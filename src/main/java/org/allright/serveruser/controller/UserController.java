@@ -2,8 +2,10 @@ package org.allright.serveruser.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.allright.serveruser.dto.ChangePasswordRequest;
+import org.allright.serveruser.dto.MyInfoResponse;
 import org.allright.serveruser.dto.UserResponse;
 import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.service.UserService;
@@ -22,9 +24,14 @@ public class UserController {
     @PatchMapping("/me/password")
     public ResponseEntity<Void> changePassword(
             @RequestHeader(AuthHeaders.EMPLOYEE_NUMBER) String employeeNumber,
-            @RequestBody ChangePasswordRequest req
+            @Valid @RequestBody ChangePasswordRequest req
     ) {
         userService.changePassword(employeeNumber, req);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me")
+    public MyInfoResponse getMyInfo(@RequestHeader(AuthHeaders.EMPLOYEE_NUMBER) String employeeNumber) {
+        return userService.getMyInfo(employeeNumber);
     }
 }

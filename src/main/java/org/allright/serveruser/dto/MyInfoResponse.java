@@ -1,0 +1,43 @@
+package org.allright.serveruser.dto;
+
+import lombok.Builder;
+import org.allright.serveruser.entity.Role;
+import org.allright.serveruser.entity.TenancyType;
+import org.allright.serveruser.entity.User;
+import org.allright.serveruser.entity.UserStatus;
+
+import java.time.LocalDateTime;
+
+@Builder
+public record MyInfoResponse(
+        String employeeNumber,
+        String name,
+        String email,
+        Role role,
+        TenancyType tenancyType,
+        String tenancyCode,
+        String tenancyName,
+        String position,
+        UserStatus status,
+        LocalDateTime createdAt,
+        LocalDateTime lastLoginAt,
+        LocalDateTime passwordChangedAt
+) {
+    public static MyInfoResponse from(User user) {
+        return MyInfoResponse.builder()
+                .employeeNumber(user.getEmployeeNumber())
+                .name(user.getName())
+                .email(user.getEmail())
+                .role(user.getRole())
+                .tenancyType(user.getTenancyType())
+                .tenancyCode(user.getTenancyCode())
+                .tenancyName(user.getTenancyName())
+                .position(user.getPosition())
+                .status(user.getStatus())
+                .createdAt(user.getCreatedAt())
+                .lastLoginAt(user.getLastLoginAt())
+                .passwordChangedAt(user.getPasswordChangedAt())
+                .build()
+                ;
+    }
+}
