@@ -99,6 +99,15 @@ public class User {
         return status == UserStatus.PENDING;
     }
 
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+        this.passwordChangedAt = LocalDateTime.now();
+
+        if (this.status == UserStatus.PENDING) {
+            this.status = UserStatus.ACTIVE;
+        }
+    }
+
     public void resetPassword(String encodedTemporaryPassword) {
         this.password = encodedTemporaryPassword;
         this.status = UserStatus.PENDING;
