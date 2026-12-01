@@ -29,7 +29,7 @@ public class User {
 
     @Column(nullable = false)
     private String password;
-
+  
     private LocalDateTime passwordChangedAt;
 
     @Enumerated(EnumType.STRING)
@@ -86,7 +86,7 @@ public class User {
         this.tenancyName = tenancyName;
         this.role = role;
         this.position = position;
-        this.status = status;
+        this.status = (status != null) ? status : UserStatus.PENDING;
         this.createdAt = createdAt;
     }
 
@@ -95,12 +95,12 @@ public class User {
     }
     public boolean isTemporaryPassword() { return passwordChangedAt == null; }
 
-    public void changePassword(String encodedPassword) {
-        this.password = encodedPassword;
-        this.passwordChangedAt = LocalDateTime.now();
+    public boolean isPasswordChangeRequired() {
+        return status == UserStatus.PENDING;
+    }
 
-        if (this.status == UserStatus.PENDING) {
-            this.status = UserStatus.ACTIVE;
-        }
+    public void resetPassword(String encodedTemporaryPassword) {
+        this.password = encodedTemporaryPassword;
+        this.status = UserStatus.PENDING;
     }
 }
