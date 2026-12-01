@@ -29,6 +29,7 @@ public class User {
 
     @Column(nullable = false)
     private String password;
+  
     private LocalDateTime passwordChangedAt;
 
     @Enumerated(EnumType.STRING)
