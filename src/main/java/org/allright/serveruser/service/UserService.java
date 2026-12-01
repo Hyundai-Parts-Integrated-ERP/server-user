@@ -3,6 +3,8 @@ package org.allright.serveruser.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.dto.ChangePasswordRequest;
+import org.allright.serveruser.dto.MyInfoResponse;
+import org.allright.serveruser.dto.UserResponse;
 import org.allright.serveruser.entity.User;
 import org.allright.serveruser.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
@@ -11,6 +13,7 @@ import org.allright.serveruser.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Slf4j
 @Service
@@ -42,5 +45,13 @@ public class UserService {
         refreshTokenRepository.deleteByEmployeeNumber(employeeNumber);
 
         log.info("비밀번호 변경 employeeNumber={}", employeeNumber);
+    }
+
+    @Transactional(readOnly = true)
+    public MyInfoResponse getMyInfo(String employeeNumber) {
+        User user = userRepository.findByEmployeeNumber(employeeNumber)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        return MyInfoResponse.from(user);
     }
 }
