@@ -40,7 +40,7 @@ public class AuthService {
                 });
 
         boolean matches = passwordEncoder.matches(req.password(), user.getPassword());
-        log.warn("비밀번호 비교 결과 employeeNumber={} matches={}", user.getEmployeeNumber(), matches);
+        log.info("비밀번호 비교 결과 employeeNumber={} matches={}", user.getEmployeeNumber(), matches);
 
         if (!matches) {
             throw new BusinessException(UserErrorCode.INVALID_CREDENTIALS);

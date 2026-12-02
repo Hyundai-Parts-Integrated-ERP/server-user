@@ -1,9 +1,16 @@
 package org.allright.serveruser.entity;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
+@Getter
 public enum Role {
-    ADMIN,
-    HQ_MANAGER,
-    HQ_STAFF,
-    BRANCH_MANAGER,
-    BRANCH_STAFF
+    ADMIN(TenancyType.HQ),
+    HQ_MANAGER(TenancyType.HQ),
+    HQ_STAFF(TenancyType.HQ),
+    BRANCH_MANAGER(TenancyType.BRANCH),
+    BRANCH_STAFF(TenancyType.BRANCH);
+
+    private final TenancyType tenancyType;
 }

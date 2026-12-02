@@ -85,7 +85,7 @@ class UserServiceTest {
 
             assertThat(passwordEncoder.matches(NEW_PASSWORD, user.getPassword())).isTrue();
             assertThat(user.getPassword()).isNotEqualTo(NEW_PASSWORD);
-            assertThat(user.isTemporaryPassword()).isFalse();
+            assertThat(user.isPasswordChangeRequired()).isFalse();
             verify(refreshTokenRepository).deleteByEmployeeNumber(EMPLOYEE_NUMBER);
         }
 

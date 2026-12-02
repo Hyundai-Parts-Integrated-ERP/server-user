@@ -32,7 +32,15 @@ public enum UserErrorCode implements ErrorCode {
     INVALID_CURRENT_PASSWORD(
             HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "현재 비밀번호가 올바르지 않습니다."),
     SAME_AS_CURRENT_PASSWORD(
-            HttpStatus.BAD_REQUEST, "SAME_AS_CURRENT_PASSWORD", "새 비밀번호가 현재 비밀번호와 같습니다.")
+            HttpStatus.BAD_REQUEST, "SAME_AS_CURRENT_PASSWORD", "새 비밀번호가 현재 비밀번호와 같습니다."),
+
+    // 관리자
+    DUPLICATE_EMPLOYEE_NUMBER(
+            HttpStatus.CONFLICT, "DUPLICATE_EMPLOYEE_NUMBER", "이미 사용중인 사번입니다."),
+    DUPLICATE_EMAIL(
+            HttpStatus.CONFLICT, "DUPLICATE_EMAIL", "이미 존재하는 이메일입니다."),
+    ROLE_TENANCY_MISMATCH(
+            HttpStatus.BAD_REQUEST, "ROLE_TENANCY_MISMATCH", "역할과 소속이 일치하지 않습니다.")
     ;
 
     private final HttpStatus status;
