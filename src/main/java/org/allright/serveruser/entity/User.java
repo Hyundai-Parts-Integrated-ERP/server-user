@@ -24,12 +24,12 @@ public class User {
     @Column(nullable = false, length = 10)
     private String name;
 
-    @Column(length = 50)
+    @Column(unique = true, length = 50)
     private String email;
 
     @Column(nullable = false)
     private String password;
-  
+
     private LocalDateTime passwordChangedAt;
 
     @Enumerated(EnumType.STRING)
@@ -48,6 +48,10 @@ public class User {
 
     @Column(length = 20)
     private String position;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private WorkContext workContext;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
@@ -74,18 +78,21 @@ public class User {
 
     @Builder
     private User(
-            String employeeNumber, String name, String encodedPassword,
+            String employeeNumber, String name, String email, String encodedPassword,
             TenancyType tenancyType, String tenancyCode, String tenancyName,
-            Role role, String position, UserStatus status, LocalDateTime createdAt
+            Role role, String position, WorkContext workContext, UserStatus status,
+            LocalDateTime createdAt
     ) {
         this.employeeNumber = employeeNumber;
         this.name = name;
+        this.email = email;
         this.password = encodedPassword;
         this.tenancyType = tenancyType;
         this.tenancyCode = tenancyCode;
         this.tenancyName = tenancyName;
         this.role = role;
         this.position = position;
+        this.workContext = workContext;
         this.status = (status != null) ? status : UserStatus.PENDING;
         this.createdAt = createdAt;
     }
@@ -93,7 +100,6 @@ public class User {
     public void updateLastLogin() {
         this.lastLoginAt = LocalDateTime.now();
     }
-    public boolean isTemporaryPassword() { return passwordChangedAt == null; }
 
     public boolean isPasswordChangeRequired() {
         return status == UserStatus.PENDING;
