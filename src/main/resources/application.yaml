@@ -29,3 +29,7 @@ jwt:
     ms: ${JWT_ACCESS_VALIDITY_MS:1800000}    # 30분
   refresh-token-validity:
     ms: ${JWT_REFRESH_VALIDITY_MS:604800000} # 7일
+
+auth:
+  cookie:
+    secure: ${COOKIE_SECURE:true}   # HTTPS가 없는 dev 서버에서만 false 사용
