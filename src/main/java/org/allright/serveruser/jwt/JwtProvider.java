@@ -6,6 +6,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import org.allright.serveruser.entity.ClientType;
 import org.allright.serveruser.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
@@ -55,13 +56,17 @@ public class JwtProvider {
                 ;
     }
 
-    public String createRefreshToken(String employeeNumber) {
+    public String createRefreshToken(
+            String employeeNumber,
+            ClientType clientType
+    ) {
         Date now = new Date();
 
         return Jwts.builder()
                 .subject(employeeNumber)
                 .id(UUID.randomUUID().toString())
                 .claim("type", "refresh")
+                .claim("client", clientType.name())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + refreshTokenValidityMs))
                 .signWith(key)
@@ -87,6 +92,15 @@ public class JwtProvider {
         } catch (JwtException | IllegalArgumentException e) {
             throw new BusinessException(CommonErrorCode.UNAUTHENTICATED, e);   // 위조, 형식 오류
         }
+    }
+
+    public ClientType getClientType(Claims claims) {
+        String client = claims.get("client", String.class);
+        if (client == null) {
+            throw new BusinessException(UserErrorCode.REFRESH_TOKEN_INVALID);
+        }
+
+        return ClientType.valueOf(client);
     }
 
     public long getAccessTokenValiditySeconds() { return accessTokenValidityMs / 1000; }
