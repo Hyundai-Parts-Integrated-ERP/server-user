@@ -392,7 +392,7 @@ class AuthServiceTest {
         void 로그아웃_성공() {
             String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
 
-            authService.logout(refreshToken);
+            authService.logout(refreshToken, ClientType.WEB);
 
             verify(refreshTokenRepository).delete("HQ001", ClientType.WEB);
             verify(refreshTokenRepository, never()).deleteAll(anyString());
@@ -401,7 +401,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("유효하지 않은 토큰이어도 예외 없이 끝나고, 아무것도 삭제하지 않는다")
         void 유효하지_않은_토큰() {
-            assertThatCode(() -> authService.logout("not-a-jwt"))
+            assertThatCode(() -> authService.logout("not-a-jwt", ClientType.WEB))
                     .doesNotThrowAnyException();
 
             verifyNoInteractions(refreshTokenRepository);
@@ -412,7 +412,7 @@ class AuthServiceTest {
         void access_token_으로_로그아웃() {
             String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ");
 
-            assertThatCode(() -> authService.logout(accessToken))
+            assertThatCode(() -> authService.logout(accessToken, ClientType.WEB))
                     .doesNotThrowAnyException();
 
             verifyNoInteractions(refreshTokenRepository);
