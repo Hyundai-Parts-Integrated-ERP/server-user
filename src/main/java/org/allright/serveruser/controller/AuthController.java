@@ -1,41 +1,101 @@
 package org.allright.serveruser.controller;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.allright.serveruser.dto.LoginRequest;
-import org.allright.serveruser.dto.LoginResponse;
-import org.allright.serveruser.dto.RefreshRequest;
-import org.allright.serveruser.dto.TokenResponse;
+import org.allright.serveruser.dto.*;
+import org.allright.serveruser.entity.ClientType;
+import org.allright.serveruser.exception.UserErrorCode;
+import org.allright.serveruser.global.exception.BusinessException;
+import org.allright.serveruser.jwt.RefreshTokenCookie;
 import org.allright.serveruser.service.AuthService;
+import org.allright.serveruser.service.dto.IssuedTokens;
+import org.allright.serveruser.service.dto.LoginResult;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "Auth", description = "로그인 · 토큰 재발급 · 로그아웃")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/user/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final RefreshTokenCookie refreshTokenCookie;
 
-    @Operation(summary = "로그인", description = "사번과 비밀번호로 로그인하고 토큰을 발급한다.")
-    @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
-        return authService.login(req);
+    // Web: 쿠키 방식
+
+    // 로그인
+    @PostMapping("/web/login")
+    public ResponseEntity<WebLoginResponse> webLogin(@Valid @RequestBody LoginRequest req) {
+        LoginResult result = authService.login(req, ClientType.WEB);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.tokens()))
+                .body(WebLoginResponse.from(result));
     }
 
-    @Operation(summary = "토큰 재발급", description = "리프레시 토큰으로 새 토큰을 발급한다.")
-    @PostMapping("/refresh")
-    public TokenResponse refresh(@Valid @RequestBody RefreshRequest req) {
-        return authService.refresh(req);
+    // 리프레시 토큰 발급
+    @PostMapping("/web/refresh")
+    public ResponseEntity<WebTokenResponse> webRefresh(
+            @CookieValue(name = RefreshTokenCookie.NAME, required = false) String refreshToken
+    ) {
+
+        // 리프레시 토큰이 없거나 비어있는 경우
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new BusinessException(UserErrorCode.REFRESH_TOKEN_INVALID);
+        }
+
+        IssuedTokens tokens = authService.refresh(refreshToken, ClientType.WEB);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(tokens))
+                .body(WebTokenResponse.from(tokens));
     }
 
-    @Operation(summary = "로그아웃", description = "로그아웃 하고, 리프레시 토큰을 폐기한다.")
-    @PostMapping("/logout")
+    // 로그아웃
+    @PostMapping("/web/logout")
+    public ResponseEntity<Void> webLogout(
+            @CookieValue(name = RefreshTokenCookie.NAME, required = false) String refreshToken
+    ) {
+
+        // 리프레시 토큰 제거
+        if (refreshToken != null && !refreshToken.isEmpty()) {
+             authService.logout(refreshToken);
+        }
+
+        // 토큰이 있든 없든 브라우저 쿠키는 지운다.
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.expire().toString())
+                .build();
+    }
+
+
+    // App
+
+    // 로그인
+    @PostMapping("/app/login")
+    public AppLoginResponse appLogin(@Valid @RequestBody LoginRequest req) {
+        return AppLoginResponse.from(authService.login(req, ClientType.APP));
+    }
+
+    // 리프레시 토큰 발급
+    @PostMapping("/app/refresh")
+    public AppTokenResponse appRefresh(@Valid @RequestBody RefreshRequest req) {
+        return AppTokenResponse.from(authService.refresh(req.refreshToken(), ClientType.APP));
+    }
+
+    // 로그아웃
+    @PostMapping("/app/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@Valid @RequestBody RefreshRequest req) {
-        authService.logout(req);
+    public void appLogout(@Valid @RequestBody RefreshRequest req) {
+        authService.logout(req.refreshToken());
+    }
+
+
+    // Web 쿠키 생성
+    private String refreshCookie(IssuedTokens tokens) {
+        return refreshTokenCookie
+                .create(tokens.refreshToken(), tokens.refreshExpiresIn()).toString();
     }
 }
