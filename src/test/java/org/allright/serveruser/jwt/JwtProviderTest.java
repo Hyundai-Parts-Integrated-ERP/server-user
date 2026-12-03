@@ -1,6 +1,7 @@
 package org.allright.serveruser.jwt;
 
 import io.jsonwebtoken.Claims;
+import org.allright.serveruser.entity.ClientType;
 import org.allright.serveruser.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
@@ -51,9 +52,9 @@ class JwtProviderTest {
     }
 
     @Test
-    @DisplayName("refresh 토큰에는 사번, type=refresh, id가 담긴다")
+    @DisplayName("refresh 토큰에는 사번, type=refresh, id, client가 담긴다")
     void refresh_토큰_생성() {
-        String token = jwtProvider.createRefreshToken("HQ001");
+        String token = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
 
         Claims claims = jwtProvider.parseClaims(token);
 
@@ -65,8 +66,8 @@ class JwtProviderTest {
     @Test
     @DisplayName("같은 사용자라도 refresh 토큰은 매번 다르게 발급된다")
     void refresh_토큰_재발급() {
-        String first = jwtProvider.createRefreshToken("HQ001");
-        String second = jwtProvider.createRefreshToken("HQ001");
+        String first = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+        String second = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
 
         assertThat(first).isNotEqualTo(second);
     }
@@ -134,5 +135,18 @@ class JwtProviderTest {
     void 토큰_유효_시간() {
         assertThat(jwtProvider.getAccessTokenValiditySeconds()).isEqualTo(1_800L);
         assertThat(jwtProvider.getRefreshTokenValiditySeconds()).isEqualTo(604_800L);
+    }
+
+    @Test
+    @DisplayName("Client claim이 없는 토큰에서 클라이언트를 꺼내면 REFRESH_TOKEN_INVALID")
+    void client_claim_없음() {
+        String accessToken = jwtProvider.createAccessToken(
+                "HQ001", "HQ_MANAGER", "HQ", "HQ");
+        Claims claims = jwtProvider.parseClaims(accessToken);
+
+        assertThatThrownBy(() -> jwtProvider.getClientType(claims))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(UserErrorCode.REFRESH_TOKEN_INVALID);
     }
 }

@@ -86,7 +86,7 @@ class UserServiceTest {
             assertThat(passwordEncoder.matches(NEW_PASSWORD, user.getPassword())).isTrue();
             assertThat(user.getPassword()).isNotEqualTo(NEW_PASSWORD);
             assertThat(user.isPasswordChangeRequired()).isFalse();
-            verify(refreshTokenRepository).deleteByEmployeeNumber(EMPLOYEE_NUMBER);
+            verify(refreshTokenRepository).deleteAll(EMPLOYEE_NUMBER);
         }
 
         @Test
@@ -130,7 +130,7 @@ class UserServiceTest {
                     .isEqualTo(UserErrorCode.INVALID_CURRENT_PASSWORD);
 
             assertThat(user.getPassword()).isEqualTo(before);
-            verify(refreshTokenRepository, never()).deleteByEmployeeNumber(anyString());
+            verify(refreshTokenRepository, never()).deleteAll(anyString());
         }
 
         @Test
@@ -146,7 +146,7 @@ class UserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.SAME_AS_CURRENT_PASSWORD);
 
-            verify(refreshTokenRepository, never()).deleteByEmployeeNumber(anyString());
+            verify(refreshTokenRepository, never()).deleteAll(anyString());
         }
     }
 
