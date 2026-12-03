@@ -95,12 +95,21 @@ public class AuthService {
 
     // 로그아웃
     // DB를 건들지 않고 Redis만 접근하므로 트랜잭션 불필요
-    public void logout(String refreshToken) {
+    public void logout(String refreshToken, ClientType expectedClient) {
         try {
             Claims claims = parseRefreshClaims(refreshToken);
             ClientType clientType = jwtProvider.getClientType(claims);
+
+            if (clientType != expectedClient) {
+                log.info("로그아웃 클라이언트 불일치 employeeNumber={} token={} endpoint={}",
+                        claims.getSubject(), clientType, expectedClient);
+
+                return;
+            }
+
             refreshTokenRepository.delete(claims.getSubject(), clientType);
             log.info("로그아웃 employeeNumber={} client={}", claims.getSubject(), clientType);
+
         } catch (BusinessException e) {
             log.info("로그아웃 요청의 토큰이 이미 유효하지 않음");
         }

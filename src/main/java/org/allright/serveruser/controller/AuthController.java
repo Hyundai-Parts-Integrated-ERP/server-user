@@ -61,7 +61,7 @@ public class AuthController {
 
         // 리프레시 토큰 제거
         if (refreshToken != null && !refreshToken.isEmpty()) {
-             authService.logout(refreshToken);
+             authService.logout(refreshToken, ClientType.APP);
         }
 
         // 토큰이 있든 없든 브라우저 쿠키는 지운다.
@@ -89,7 +89,7 @@ public class AuthController {
     @PostMapping("/app/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void appLogout(@Valid @RequestBody RefreshRequest req) {
-        authService.logout(req.refreshToken());
+        authService.logout(req.refreshToken(), ClientType.APP);
     }
 
 
