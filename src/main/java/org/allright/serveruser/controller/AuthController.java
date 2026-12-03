@@ -2,6 +2,7 @@ package org.allright.serveruser.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.allright.serveruser.controller.docs.AuthControllerDocs;
 import org.allright.serveruser.dto.*;
 import org.allright.serveruser.entity.ClientType;
 import org.allright.serveruser.exception.UserErrorCode;
@@ -10,7 +11,6 @@ import org.allright.serveruser.jwt.RefreshTokenCookie;
 import org.allright.serveruser.service.AuthService;
 import org.allright.serveruser.service.dto.IssuedTokens;
 import org.allright.serveruser.service.dto.LoginResult;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/user/auth")
-public class AuthController {
+public class AuthController implements AuthControllerDocs {
 
     private final AuthService authService;
     private final RefreshTokenCookie refreshTokenCookie;
@@ -27,6 +27,7 @@ public class AuthController {
     // Web: 쿠키 방식
 
     // 로그인
+    @Override
     @PostMapping("/web/login")
     public ResponseEntity<WebLoginResponse> webLogin(@Valid @RequestBody LoginRequest req) {
         LoginResult result = authService.login(req, ClientType.WEB);
@@ -36,6 +37,7 @@ public class AuthController {
     }
 
     // 리프레시 토큰 발급
+    @Override
     @PostMapping("/web/refresh")
     public ResponseEntity<WebTokenResponse> webRefresh(
             @CookieValue(name = RefreshTokenCookie.NAME, required = false) String refreshToken
@@ -54,6 +56,7 @@ public class AuthController {
     }
 
     // 로그아웃
+    @Override
     @PostMapping("/web/logout")
     public ResponseEntity<Void> webLogout(
             @CookieValue(name = RefreshTokenCookie.NAME, required = false) String refreshToken
@@ -61,7 +64,7 @@ public class AuthController {
 
         // 리프레시 토큰 제거
         if (refreshToken != null && !refreshToken.isEmpty()) {
-             authService.logout(refreshToken, ClientType.APP);
+             authService.logout(refreshToken, ClientType.WEB);
         }
 
         // 토큰이 있든 없든 브라우저 쿠키는 지운다.
@@ -74,18 +77,21 @@ public class AuthController {
     // App
 
     // 로그인
+    @Override
     @PostMapping("/app/login")
     public AppLoginResponse appLogin(@Valid @RequestBody LoginRequest req) {
         return AppLoginResponse.from(authService.login(req, ClientType.APP));
     }
 
     // 리프레시 토큰 발급
+    @Override
     @PostMapping("/app/refresh")
     public AppTokenResponse appRefresh(@Valid @RequestBody RefreshRequest req) {
         return AppTokenResponse.from(authService.refresh(req.refreshToken(), ClientType.APP));
     }
 
     // 로그아웃
+    @Override
     @PostMapping("/app/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void appLogout(@Valid @RequestBody RefreshRequest req) {

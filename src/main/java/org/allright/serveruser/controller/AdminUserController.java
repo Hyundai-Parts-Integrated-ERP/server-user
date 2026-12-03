@@ -1,9 +1,8 @@
 package org.allright.serveruser.controller;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.allright.serveruser.controller.docs.AdminUserControllerDocs;
 import org.allright.serveruser.dto.CreateUserRequest;
 import org.allright.serveruser.dto.CreateUserResponse;
 import org.allright.serveruser.entity.Role;
@@ -14,15 +13,14 @@ import org.allright.serveruser.service.AdminUserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "Admin User", description = "어드민 전용 사용자 관리 작업")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/user/admin/users")
-public class AdminUserController {
+public class AdminUserController implements AdminUserControllerDocs {
 
     private final AdminUserService adminUserService;
 
-    @Operation(summary = "사용자 등록", description = "어드민이 사용자를 등록하고 임시 비밀번호를 설정한다.")
+    @Override
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)     // 201
     public CreateUserResponse createUser(
