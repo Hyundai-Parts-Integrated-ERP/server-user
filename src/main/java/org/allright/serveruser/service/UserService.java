@@ -42,7 +42,7 @@ public class UserService {
         user.changePassword(passwordEncoder.encode(req.newPassword()));
 
         // 기존 리프레시 토큰 폐기
-        refreshTokenRepository.deleteByEmployeeNumber(employeeNumber);
+        refreshTokenRepository.deleteAll(employeeNumber);
 
         log.info("비밀번호 변경 employeeNumber={}", employeeNumber);
     }

@@ -4,9 +4,7 @@ import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.dto.LoginRequest;
-import org.allright.serveruser.dto.LoginResponse;
-import org.allright.serveruser.dto.RefreshRequest;
-import org.allright.serveruser.dto.TokenResponse;
+import org.allright.serveruser.entity.ClientType;
 import org.allright.serveruser.entity.User;
 import org.allright.serveruser.entity.UserStatus;
 import org.allright.serveruser.exception.UserErrorCode;
@@ -14,11 +12,11 @@ import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.jwt.JwtProvider;
 import org.allright.serveruser.repository.RefreshTokenRepository;
 import org.allright.serveruser.repository.UserRepository;
+import org.allright.serveruser.service.dto.IssuedTokens;
+import org.allright.serveruser.service.dto.LoginResult;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
 
 @Slf4j
 @Service
@@ -30,8 +28,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
 
+    // clientType: 로그인한 클라이언트 (WEB, APP)
     @Transactional
-    public LoginResponse login(LoginRequest req) {
+    public LoginResult login(LoginRequest req, ClientType clientType) {
 
         User user = userRepository.findByEmployeeNumber(req.employeeNumber())
                 .orElseThrow(() -> {
@@ -39,10 +38,9 @@ public class AuthService {
                     return new BusinessException(UserErrorCode.INVALID_CREDENTIALS);
                 });
 
-        boolean matches = passwordEncoder.matches(req.password(), user.getPassword());
-        log.info("비밀번호 비교 결과 employeeNumber={} matches={}", user.getEmployeeNumber(), matches);
-
-        if (!matches) {
+        // 비밀번호 검증
+        if (!passwordEncoder.matches(req.password(), user.getPassword())) {
+            log.warn("로그인 실패: 비밀번호 불일치 employeeNumber={}", user.getEmployeeNumber());
             throw new BusinessException(UserErrorCode.INVALID_CREDENTIALS);
         }
 
@@ -51,70 +49,83 @@ public class AuthService {
             throw new BusinessException(UserErrorCode.ACCOUNT_SUSPENDED);
         }
 
-        String accessToken = createAccessToken(user);
-        String refreshToken = jwtProvider.createRefreshToken(user.getEmployeeNumber());
-
-        refreshTokenRepository.save(user.getEmployeeNumber(), refreshToken,
-                jwtProvider.getRefreshTokenValiditySeconds());
-
+        IssuedTokens tokens = issueTokens(user, clientType);
         user.updateLastLogin();
-        log.info("로그인 성공 employeeNumber={}", user.getEmployeeNumber());
+        log.info("로그인 성공 employeeNumber={} client={}", user.getEmployeeNumber(), clientType);
 
-        return LoginResponse.of(
-                accessToken,
-                refreshToken,
-                jwtProvider.getAccessTokenValiditySeconds(),
-                jwtProvider.getRefreshTokenValiditySeconds(),
-                user
-        );
+        return new LoginResult(tokens, user);
     }
 
+    // 리프레시 토큰으로 토큰 재발급
+    // expectedClient: 클라이언트 구분 (쿠키는 WEB, 본문 응답은 APP)
     @Transactional(readOnly = true)     // DB는 사용자 조회만 한다.
-    public TokenResponse refresh(RefreshRequest req) {
-        Claims claims = parseRefreshClaims(req.refreshToken());
+    public IssuedTokens refresh(String refreshToken, ClientType expectedClient) {
+        Claims claims = parseRefreshClaims(refreshToken);
         String employeeNumber = claims.getSubject();
+        ClientType clientType = jwtProvider.getClientType(claims);
 
-        String stored = refreshTokenRepository.findByEmployeeNumber(employeeNumber)
+        // 웹 토큰을 본문으로 보내는 경우, 앱 토큰을 쿠키로 보내는 경우 검증
+        if (clientType != expectedClient) {
+            throw new BusinessException(UserErrorCode.REFRESH_TOKEN_INVALID);
+        }
+
+        String stored = refreshTokenRepository.find(employeeNumber, clientType)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.REFRESH_TOKEN_INVALID));
 
         // 이미 교체된 옛 토큰이 다시 들어온다면 탈취를 의심하고 저장된 토큰을 폐기한다.
-        if (!stored.equals(req.refreshToken())) {
-            refreshTokenRepository.deleteByEmployeeNumber(employeeNumber);
-            log.warn("리프레시 토큰 재사용 감지 employeeNumber={}", employeeNumber);
+        if (!stored.equals(refreshToken)) {
+            refreshTokenRepository.deleteAll(employeeNumber);
+            log.warn("리프레시 토큰 재사용 감지 employeeNumber={} client={}", employeeNumber, clientType);
             throw new BusinessException(UserErrorCode.REFRESH_TOKEN_INVALID);
         }
 
         User user = userRepository.findByEmployeeNumber(employeeNumber)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.REFRESH_TOKEN_INVALID));
 
+        // 정지된 계정이 토큰을 재발급 하는지 확인
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            refreshTokenRepository.deleteByEmployeeNumber(employeeNumber);
+            refreshTokenRepository.deleteAll(employeeNumber);
             log.info("정지 계정의 토큰 재발급 거부 employeeNumber={}", employeeNumber);
             throw new BusinessException(UserErrorCode.ACCOUNT_SUSPENDED);
         }
 
-        String newAccessToken = createAccessToken(user);
-        String newRefreshToken = jwtProvider.createRefreshToken(employeeNumber);
-
-        refreshTokenRepository.save(employeeNumber, newRefreshToken,
-                jwtProvider.getRefreshTokenValiditySeconds());
-
-        log.info("토큰 재발급 employeeNumber={}", employeeNumber);
-
-        return TokenResponse.of(newAccessToken, newRefreshToken,
-                jwtProvider.getAccessTokenValiditySeconds(),
-                jwtProvider.getRefreshTokenValiditySeconds());
+        log.info("토큰 재발급 employeeNumber={} client={}", employeeNumber, clientType);
+        return issueTokens(user, clientType);
     }
 
-    @Transactional
-    public void logout(RefreshRequest req) {
+    // 로그아웃
+    // DB를 건들지 않고 Redis만 접근하므로 트랜잭션 불필요
+    public void logout(String refreshToken, ClientType expectedClient) {
         try {
-            Claims claims = parseRefreshClaims(req.refreshToken());
-            refreshTokenRepository.deleteByEmployeeNumber(claims.getSubject());
-            log.info("로그아웃 employeeNumber={}", claims.getSubject());
+            Claims claims = parseRefreshClaims(refreshToken);
+            ClientType clientType = jwtProvider.getClientType(claims);
+
+            if (clientType != expectedClient) {
+                log.info("로그아웃 클라이언트 불일치 employeeNumber={} token={} endpoint={}",
+                        claims.getSubject(), clientType, expectedClient);
+
+                return;
+            }
+
+            refreshTokenRepository.delete(claims.getSubject(), clientType);
+            log.info("로그아웃 employeeNumber={} client={}", claims.getSubject(), clientType);
+
         } catch (BusinessException e) {
             log.info("로그아웃 요청의 토큰이 이미 유효하지 않음");
         }
+    }
+
+    // access, refresh 토큰을 만든다. refresh는 Redis에 저장한다.
+    private IssuedTokens issueTokens(User user, ClientType clientType) {
+        String accessToken = createAccessToken(user);
+        String refreshToken = jwtProvider.createRefreshToken(user.getEmployeeNumber(), clientType);
+
+        refreshTokenRepository.save(user.getEmployeeNumber(), clientType, refreshToken,
+                jwtProvider.getRefreshTokenValiditySeconds());
+
+        return new IssuedTokens(accessToken, refreshToken, clientType,
+                jwtProvider.getAccessTokenValiditySeconds(),
+                jwtProvider.getRefreshTokenValiditySeconds());
     }
 
     private String createAccessToken(User user) {
