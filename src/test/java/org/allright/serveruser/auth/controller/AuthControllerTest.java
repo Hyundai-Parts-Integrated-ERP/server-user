@@ -229,7 +229,7 @@ class AuthControllerTest {
                             containsString("Max-Age=0"),
                             containsString("Path=/api/v1/user/auth/web"))));
 
-            verify(authService).logout("some-refresh");
+            verify(authService).logout("some-refresh", ClientType.WEB);
         }
 
         @Test
@@ -329,7 +329,7 @@ class AuthControllerTest {
                                     """))
                     .andExpect(status().isNoContent());
 
-            verify(authService).logout("some-refresh");
+            verify(authService).logout("some-refresh", ClientType.APP);
         }
 
         @Test
