@@ -10,4 +10,5 @@ public final class AuthHeaders {
     public static final String ROLE = "X-User-Role";
     public static final String TENANCY_TYPE = "X-Tenancy-Type";
     public static final String TENANCY_CODE = "X-Tenancy-Code";
+    public static final String WORK_CONTEXT = "X-Work-Context";
 }
