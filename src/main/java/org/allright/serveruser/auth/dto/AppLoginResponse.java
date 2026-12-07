@@ -3,7 +3,6 @@ package org.allright.serveruser.auth.dto;
 import lombok.Builder;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;
 import org.allright.serveruser.auth.service.dto.LoginResult;
-import org.allright.serveruser.user.dto.UserResponse;
 
 @Builder
 public record AppLoginResponse(
@@ -13,7 +12,7 @@ public record AppLoginResponse(
         long expiresIn,
         long refreshExpiresIn,
         boolean passwordChangeRequired,
-        UserResponse user
+        LoginResponse user
 ) {
 
     public static AppLoginResponse from(LoginResult result) {
@@ -25,7 +24,7 @@ public record AppLoginResponse(
                 .expiresIn(tokens.expiresIn())
                 .refreshExpiresIn(tokens.refreshExpiresIn())
                 .passwordChangeRequired(result.user().isPasswordChangeRequired())
-                .user(UserResponse.from(result.user()))
+                .user(LoginResponse.from(result.user()))
                 .build();
     }
 }
