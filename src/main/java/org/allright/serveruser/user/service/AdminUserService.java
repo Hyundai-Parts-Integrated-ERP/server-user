@@ -136,6 +136,41 @@ public class AdminUserService {
         return AdminUserDetailResponse.from(user);
     }
 
+
+    @Transactional
+    public AdminUserDetailResponse updateUser(String employeeNumber, AdminUserUpdateRequest req) {
+
+        // 어드민 직급으로는 수정 불가
+        if (req.role() == Role.ADMIN) {
+            throw new BusinessException(CommonErrorCode.FORBIDDEN);
+        }
+
+        User user = userRepository.findByEmployeeNumber(employeeNumber)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        // 관리자 권한을 잃는 것을 막기 위해, 어드민 계정은 수정 대상이 될 수 없다.
+        requireNotAdminTarget(user.getRole());
+
+        // 이메일을 변경하지 않았을 때도 함께 고려
+        String email = req.email().trim().toLowerCase();
+        if (!email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
+            throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL);
+        }
+
+        if (!req.role().isCompatibleWith(req.tenancyCode())) {
+            throw new BusinessException(UserErrorCode.ROLE_TENANCY_MISMATCH);
+        }
+
+        String tenancyName = req.role().getTenancyType() == TenancyType.HQ
+                ? "HQ"
+                : req.tenancyName().trim();
+
+        user.update(req.name(), email, req.role(), req.position(), req.tenancyCode(),
+                tenancyName, req.workContext(), OffsetDateTime.now(clock));
+
+        return AdminUserDetailResponse.from(user);
+    }
+
     private void validateTenancy(CreateUserRequest req, TenancyType tenancyType) {
 
         // tenancyType은 HQ인데 tenancyCode는 HQ가 아닌 경우
@@ -178,6 +213,12 @@ public class AdminUserService {
                         )
                 ));
             }
+        }
+    }
+
+    private void requireNotAdminTarget(Role role) {
+        if (role == Role.ADMIN) {
+            throw new BusinessException(UserErrorCode.ADMIN_NOT_MODIFIABLE);
         }
     }
 }

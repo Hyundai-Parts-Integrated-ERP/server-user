@@ -111,4 +111,17 @@ public class User {
         this.status = UserStatus.PENDING;
         this.updatedAt = at;
     }
+
+    public void update(String name, String email, Role role, String position, String tenancyCode,
+                       String tenancyName, WorkContext workContext, OffsetDateTime at) {
+        this.name = name;
+        this.email = email;
+        this.role = role;
+        this.tenancyType = role.getTenancyType();
+        this.tenancyCode = tenancyCode;
+        this.tenancyName = tenancyName;
+        this.position = position;
+        this.workContext = workContext;
+        this.updatedAt = at;
+    }
 }

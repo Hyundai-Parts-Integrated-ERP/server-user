@@ -13,4 +13,9 @@ public enum Role {
     BRANCH_STAFF(TenancyType.BRANCH);
 
     private final TenancyType tenancyType;
+
+    public boolean isCompatibleWith(String tenancyCode) {
+        boolean isHqCode = "HQ".equals(tenancyCode);
+        return tenancyType == TenancyType.HQ ? isHqCode : !isHqCode;
+    }
 }
