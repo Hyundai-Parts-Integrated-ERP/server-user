@@ -133,7 +133,8 @@ public class AuthService {
                 user.getEmployeeNumber(),
                 user.getRole().name(),
                 user.getTenancyType().name(),
-                user.getTenancyCode()
+                user.getTenancyCode(),
+                user.getWorkContext() != null ? user.getWorkContext().name() : null
         );
     }
 

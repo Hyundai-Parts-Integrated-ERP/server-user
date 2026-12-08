@@ -4,10 +4,7 @@ import io.jsonwebtoken.Claims;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.JwtProvider;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
@@ -80,6 +77,7 @@ class AuthServiceTest {
                 .tenancyName("HQ")
                 .role(Role.HQ_MANAGER)
                 .position("부장")
+                .workContext(WorkContext.DESK)
                 .status(status)
                 .build();
     }
@@ -112,6 +110,7 @@ class AuthServiceTest {
             assertThat(claims.get("role", String.class)).isEqualTo("HQ_MANAGER");
             assertThat(claims.get("tenancyType", String.class)).isEqualTo("HQ");
             assertThat(claims.get("tenancyCode", String.class)).isEqualTo("HQ");
+            assertThat(claims.get("workContext", String.class)).isEqualTo("DESK");
 
             // refresh 토큰에 클라이언트 구분이 담겼는지
             Claims refreshClaims = jwtProvider.parseClaims(tokens.refreshToken());
@@ -300,7 +299,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("access 토큰으로 재발급을 요청하면 REFRESH_TOKEN_INVALID 예외가 발생한다")
         void access_토큰으로_재발급_요청() {
-            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ");
+            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ", "DESK");
 
             assertThatThrownBy(() -> authService.refresh(accessToken, ClientType.WEB))
                     .isInstanceOf(BusinessException.class)
@@ -410,7 +409,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("access 토큰으로 로그아웃하면 예외 없이 끝나고, 아무것도 삭제하지 않는다")
         void access_token_으로_로그아웃() {
-            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ");
+            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ", "DESK");
 
             assertThatCode(() -> authService.logout(accessToken, ClientType.WEB))
                     .doesNotThrowAnyException();

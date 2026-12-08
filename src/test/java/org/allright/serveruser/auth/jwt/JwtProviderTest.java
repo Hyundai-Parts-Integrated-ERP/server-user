@@ -35,7 +35,8 @@ class JwtProviderTest {
                         "BR001",
                         "BRANCH_MANAGER",
                         "BRANCH",
-                        "WH-BR-001"
+                        "WH-BR-001",
+                        "MOBILE"
                 );
 
         Claims claims = jwtProvider.parseClaims(token);
@@ -48,6 +49,8 @@ class JwtProviderTest {
                 .isEqualTo("BRANCH");
         assertThat(claims.get("tenancyCode", String.class))
                 .isEqualTo("WH-BR-001");
+        assertThat(claims.get("workContext", String.class))
+                .isEqualTo("MOBILE");
         assertThat(jwtProvider.isRefreshToken(claims)).isFalse();
     }
 
@@ -86,7 +89,8 @@ class JwtProviderTest {
                         "HQ001",
                         "HQ_MANAGER",
                         "HQ",
-                        "HQ"
+                        "HQ",
+                        "DESK"
                 );
 
         assertThatThrownBy(() -> jwtProvider.parseClaims(token))
@@ -103,7 +107,8 @@ class JwtProviderTest {
                 .createAccessToken("ADMIN",
                         "ADMIN",
                         "HQ",
-                        "HQ"
+                        "HQ",
+                        "DESK"
                 );
 
         assertThatThrownBy(() -> jwtProvider.parseClaims(forged))
@@ -141,7 +146,7 @@ class JwtProviderTest {
     @DisplayName("Client claim이 없는 토큰에서 클라이언트를 꺼내면 REFRESH_TOKEN_INVALID")
     void client_claim_없음() {
         String accessToken = jwtProvider.createAccessToken(
-                "HQ001", "HQ_MANAGER", "HQ", "HQ");
+                "HQ001", "HQ_MANAGER", "HQ", "HQ", "MOBILE");
         Claims claims = jwtProvider.parseClaims(accessToken);
 
         assertThatThrownBy(() -> jwtProvider.getClientType(claims))

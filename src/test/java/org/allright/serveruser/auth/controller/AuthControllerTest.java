@@ -5,10 +5,7 @@ import org.allright.serveruser.auth.exception.AuthErrorCode;
 import org.allright.serveruser.global.config.SecurityConfig;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.RefreshTokenCookie;
 import org.allright.serveruser.auth.service.AuthService;
@@ -71,6 +68,7 @@ class AuthControllerTest {
                 .tenancyName("HQ")
                 .role(Role.HQ_MANAGER)
                 .position("부장")
+                .workContext(WorkContext.DESK)
                 .status(UserStatus.ACTIVE)
                 .build();
     }
