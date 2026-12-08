@@ -1,11 +1,8 @@
 package org.allright.serveruser.user.service;
 
+import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
 import org.allright.serveruser.user.dto.MyInfoResponse;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
@@ -69,6 +66,7 @@ class UserServiceTest {
                 .tenancyName("본사")
                 .role(Role.HQ_STAFF)
                 .position("대리")
+                .workContext(WorkContext.DESK)
                 .status(status)
                 .createdAt(CREATED_AT)
                 .build();
@@ -177,6 +175,7 @@ class UserServiceTest {
             assertThat(response.tenancyCode()).isEqualTo("HQ");
             assertThat(response.tenancyName()).isEqualTo("본사");
             assertThat(response.position()).isEqualTo("대리");
+            assertThat(response.workContext()).isEqualTo(WorkContext.DESK);
             assertThat(response.status()).isEqualTo(UserStatus.ACTIVE);
             assertThat(response.createdAt()).isEqualTo(CREATED_AT);
         }

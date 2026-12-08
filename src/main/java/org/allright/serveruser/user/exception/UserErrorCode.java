@@ -27,7 +27,10 @@ public enum UserErrorCode implements ErrorCode {
     DUPLICATE_EMAIL(
             HttpStatus.CONFLICT, "DUPLICATE_EMAIL", "이미 존재하는 이메일입니다."),
     ROLE_TENANCY_MISMATCH(
-            HttpStatus.BAD_REQUEST, "ROLE_TENANCY_MISMATCH", "역할과 소속이 일치하지 않습니다.")
+            HttpStatus.BAD_REQUEST, "ROLE_TENANCY_MISMATCH", "역할과 소속이 일치하지 않습니다."),
+    ADMIN_NOT_MODIFIABLE(
+            HttpStatus.FORBIDDEN, "ADMIN_NOT_MODIFIABLE", "관리자 계정은 수정할 수 없습니다.")
+
     ;
 
     private final HttpStatus status;
