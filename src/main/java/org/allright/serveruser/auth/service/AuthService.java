@@ -18,6 +18,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -27,6 +30,8 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+
+    private final Clock clock;
 
     // clientType: 로그인한 클라이언트 (WEB, APP)
     @Transactional
@@ -50,7 +55,7 @@ public class AuthService {
         }
 
         IssuedTokens tokens = issueTokens(user, clientType);
-        user.updateLastLogin();
+        user.updateLastLogin(OffsetDateTime.now(clock));
         log.info("로그인 성공 employeeNumber={} client={}", user.getEmployeeNumber(), clientType);
 
         return new LoginResult(tokens, user);
@@ -133,7 +138,8 @@ public class AuthService {
                 user.getEmployeeNumber(),
                 user.getRole().name(),
                 user.getTenancyType().name(),
-                user.getTenancyCode()
+                user.getTenancyCode(),
+                user.getWorkContext() != null ? user.getWorkContext().name() : null
         );
     }
 

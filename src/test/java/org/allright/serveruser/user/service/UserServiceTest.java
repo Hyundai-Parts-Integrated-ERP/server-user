@@ -20,7 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.LocalDateTime;
+import java.time.*;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,8 +36,13 @@ class UserServiceTest {
     private static final String EMPLOYEE_NUMBER = "HQ001";
     private static final String CURRENT_PASSWORD = "currentPassword1234";
     private static final String NEW_PASSWORD = "newPassword1234";
-    private static final LocalDateTime CREATED_AT = LocalDateTime
-            .of(2026, 1, 1, 9, 0);
+    private static final OffsetDateTime CREATED_AT = OffsetDateTime
+            .of(2026, 1, 1, 9, 0, 0, 0, ZoneOffset.ofHours(9));
+
+    // 테스트 시각 고정: 2026-12-04 18:00 (KST)
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-04T09:00:00Z"),
+            ZoneId.of("Asia/Seoul"));
+    private static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
 
     @Mock
     private UserRepository userRepository;
@@ -51,7 +56,7 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         userService = new UserService(
-                userRepository, refreshTokenRepository, passwordEncoder);
+                userRepository, refreshTokenRepository, passwordEncoder, CLOCK);
     }
 
     private User createUser(UserStatus status) {
@@ -86,6 +91,8 @@ class UserServiceTest {
             assertThat(passwordEncoder.matches(NEW_PASSWORD, user.getPassword())).isTrue();
             assertThat(user.getPassword()).isNotEqualTo(NEW_PASSWORD);
             assertThat(user.isPasswordChangeRequired()).isFalse();
+            assertThat(user.getPasswordChangedAt()).isEqualTo(NOW);
+            assertThat(user.getUpdatedAt()).isEqualTo(NOW);
             verify(refreshTokenRepository).deleteAll(EMPLOYEE_NUMBER);
         }
 
@@ -192,16 +199,16 @@ class UserServiceTest {
         @DisplayName("성공: 로그인, 비밀번호 변경 이력이 있으면 해당 시각을 반환한다.")
         void 이력_있는_사용자() {
             User user = createUser(UserStatus.ACTIVE);
-            user.updateLastLogin();
-            user.changePassword(passwordEncoder.encode(NEW_PASSWORD));
+            user.updateLastLogin(NOW);
+            user.changePassword(passwordEncoder.encode(NEW_PASSWORD), NOW);
 
             given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
                     .willReturn(Optional.of(user));
 
             MyInfoResponse response = userService.getMyInfo(EMPLOYEE_NUMBER);
 
-            assertThat(response.lastLoginAt()).isEqualTo(user.getLastLoginAt());
-            assertThat(response.passwordChangedAt()).isEqualTo(user.getPasswordChangedAt());
+            assertThat(response.lastLoginAt()).isEqualTo(NOW);
+            assertThat(response.passwordChangedAt()).isEqualTo(NOW);
         }
 
         @Test

@@ -6,7 +6,7 @@ import org.allright.serveruser.user.domain.TenancyType;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 @Builder
 public record MyInfoResponse(
@@ -19,9 +19,9 @@ public record MyInfoResponse(
         String tenancyName,
         String position,
         UserStatus status,
-        LocalDateTime createdAt,
-        LocalDateTime lastLoginAt,
-        LocalDateTime passwordChangedAt
+        OffsetDateTime createdAt,
+        OffsetDateTime lastLoginAt,
+        OffsetDateTime passwordChangedAt
 ) {
     public static MyInfoResponse from(User user) {
         return MyInfoResponse.builder()

@@ -4,10 +4,7 @@ import io.jsonwebtoken.Claims;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.JwtProvider;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
@@ -24,6 +21,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +52,11 @@ class AuthServiceTest {
             "YW5vdGhlci1zZWNyZXQta2V5LWZvci1mb3JnZWQtdG9rZW4tdGVzdC0wMTIzNDU2Nzg5";
     private static final String RAW_PASSWORD = "pass1234";
 
+    // 테스트 시각 고정: 2026-12-04 18:00 (KST)
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-04T09:00:00Z"),
+            ZoneId.of("Asia/Seoul"));
+    private static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
+
     @Mock
     private UserRepository userRepository;
 
@@ -66,7 +72,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(
-                userRepository, refreshTokenRepository, passwordEncoder, jwtProvider);
+                userRepository, refreshTokenRepository, passwordEncoder, jwtProvider, CLOCK);
     }
 
     /** 테스트용 사용자 생성 */
@@ -80,7 +86,9 @@ class AuthServiceTest {
                 .tenancyName("HQ")
                 .role(Role.HQ_MANAGER)
                 .position("부장")
+                .workContext(WorkContext.DESK)
                 .status(status)
+                .createdAt(NOW)
                 .build();
     }
 
@@ -112,6 +120,7 @@ class AuthServiceTest {
             assertThat(claims.get("role", String.class)).isEqualTo("HQ_MANAGER");
             assertThat(claims.get("tenancyType", String.class)).isEqualTo("HQ");
             assertThat(claims.get("tenancyCode", String.class)).isEqualTo("HQ");
+            assertThat(claims.get("workContext", String.class)).isEqualTo("DESK");
 
             // refresh 토큰에 클라이언트 구분이 담겼는지
             Claims refreshClaims = jwtProvider.parseClaims(tokens.refreshToken());
@@ -122,7 +131,7 @@ class AuthServiceTest {
                     .save("HQ001", ClientType.WEB, tokens.refreshToken(), 604_800L);
 
             // 마지막 로그인 시각 갱신
-            assertThat(user.getLastLoginAt()).isNotNull();
+            assertThat(user.getLastLoginAt()).isEqualTo(NOW);
         }
 
         @Test
@@ -300,7 +309,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("access 토큰으로 재발급을 요청하면 REFRESH_TOKEN_INVALID 예외가 발생한다")
         void access_토큰으로_재발급_요청() {
-            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ");
+            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ", "DESK");
 
             assertThatThrownBy(() -> authService.refresh(accessToken, ClientType.WEB))
                     .isInstanceOf(BusinessException.class)
@@ -410,7 +419,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("access 토큰으로 로그아웃하면 예외 없이 끝나고, 아무것도 삭제하지 않는다")
         void access_token_으로_로그아웃() {
-            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ");
+            String accessToken = jwtProvider.createAccessToken("HQ001", "HQ_MANAGER", "HQ", "HQ", "DESK");
 
             assertThatCode(() -> authService.logout(accessToken, ClientType.WEB))
                     .doesNotThrowAnyException();

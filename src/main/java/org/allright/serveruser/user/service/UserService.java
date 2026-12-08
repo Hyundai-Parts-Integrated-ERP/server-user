@@ -13,6 +13,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -21,6 +24,8 @@ public class UserService {
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
+
+    private final Clock clock;
 
     @Transactional
     public void changePassword(String employeeNumber, ChangePasswordRequest req) {
@@ -37,7 +42,7 @@ public class UserService {
             throw new BusinessException(UserErrorCode.SAME_AS_CURRENT_PASSWORD);
         }
 
-        user.changePassword(passwordEncoder.encode(req.newPassword()));
+        user.changePassword(passwordEncoder.encode(req.newPassword()), OffsetDateTime.now(clock));
 
         // 기존 리프레시 토큰 폐기
         refreshTokenRepository.deleteAll(employeeNumber);
