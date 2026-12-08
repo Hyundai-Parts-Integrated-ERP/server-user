@@ -126,4 +126,15 @@ public class User {
         this.workContext = workContext;
         this.updatedAt = at;
     }
+
+    public void suspend(OffsetDateTime at) {
+        this.status = UserStatus.SUSPENDED;
+        this.updatedAt = at;
+    }
+
+    // 비밀번호 변경을 하지 않았는데 PENDING 상태에서 ACTIVE로 변경하는 경우를 대비한다.
+    public void activate(OffsetDateTime at) {
+        this.status = (passwordChangedAt == null) ? UserStatus.PENDING : UserStatus.ACTIVE;
+        this.updatedAt = at;
+    }
 }

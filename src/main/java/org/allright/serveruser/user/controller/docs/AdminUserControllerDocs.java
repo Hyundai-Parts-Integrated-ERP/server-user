@@ -387,4 +387,89 @@ public interface AdminUserControllerDocs {
             @Parameter(in = ParameterIn.PATH, description = "수정할 사용자의 사번", example = "BR001")
             String employeeNumber,
             AdminUserUpdateRequest req);
+
+    @Operation(summary = "사용자 상태 변경 (정지 / 정지 해제)",
+            description = """
+                어드민이 사용자 계정을 정지하거나 정지를 해제함
+                - `ADMIN` 역할만 호출할 수 있으며, `ADMIN` 계정은 상태를 바꿀 수 없음
+                - `status`에는 `SUSPENDED`(정지) 또는 `ACTIVE`(정지 해제)만 보낼 수 있음 (`PENDING`은 400)
+                - 정지 해제(`ACTIVE`) 시 돌아가는 상태
+                  - 비밀번호를 변경한 적이 있으면 `ACTIVE`
+                  - 임시 비밀번호를 아직 바꾸지 않았으면 `PENDING` (다음 로그인 때 비밀번호 변경 필요)
+                - 이미 같은 상태여도 에러 없이 처리함
+                - 상태가 바뀌면 해당 사용자의 refresh 토큰을 모두 폐기함
+                  - 정지된 사용자는 로그인과 토큰 재발급이 거부되며, 이미 발급된 access 토큰은 만료(최대 30분)까지 유효함
+                - 액세스 토큰 검증은 Gateway에서 처리하며, 역할은 Gateway가 `X-User-Role` 헤더로 전달함
+                """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "변경 성공. 변경된 사용자의 상세 정보를 응답함",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = AdminUserDetailResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "- `VALIDATION_ERROR`: `status`가 없거나, `PENDING`이거나, 없는 값인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                {
+                                    "code": "VALIDATION_ERROR",
+                                    "message": "입력값을 확인해 주세요.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                    "errors": [
+                                        { "field": "status", "reason": "ACTIVE 또는 SUSPENDED만 지정할 수 있습니다." }
+                                    ]
+                                }
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = """
+                        - `FORBIDDEN`: 요청자가 `ADMIN`이 아닌 경우
+                        - `ADMIN_NOT_MODIFIABLE`: 대상이 `ADMIN` 계정인 경우
+                        """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "FORBIDDEN", value = """
+                                        {
+                                            "code": "FORBIDDEN",
+                                            "message": "접근 권한이 없습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """),
+                                    @ExampleObject(name = "ADMIN_NOT_MODIFIABLE", value = """
+                                        {
+                                            "code": "ADMIN_NOT_MODIFIABLE",
+                                            "message": "관리자 계정은 수정할 수 없습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "- `USER_NOT_FOUND`: 해당 사번의 사용자가 없는 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "USER_NOT_FOUND", value = """
+                                {
+                                    "code": "USER_NOT_FOUND",
+                                    "message": "사용자를 찾을 수 없습니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """)))
+    })
+    AdminUserDetailResponse changeUserActive(
+            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
+            String role,
+            @Parameter(in = ParameterIn.PATH, description = "상태를 바꿀 사용자의 사번", example = "BR001")
+            String employeeNumber,
+            AdminChangeUserActiveRequest req);
 }
