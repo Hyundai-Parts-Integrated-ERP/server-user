@@ -71,7 +71,7 @@ public class AdminUserService {
         }
 
         // email 중복 검증
-        String email = req.email().trim().toLowerCase();
+        String email = req.email().toLowerCase();
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL);
         }
@@ -152,7 +152,7 @@ public class AdminUserService {
         requireNotAdminTarget(user.getRole());
 
         // 이메일을 변경하지 않았을 때도 함께 고려
-        String email = req.email().trim().toLowerCase();
+        String email = req.email().toLowerCase();
         if (!email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
             throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL);
         }

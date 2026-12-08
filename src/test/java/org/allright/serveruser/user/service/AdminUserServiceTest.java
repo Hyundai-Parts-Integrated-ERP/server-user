@@ -203,9 +203,9 @@ class AdminUserServiceTest {
         @DisplayName("성공: 사번에 공백이 있다면 제거하고, 이메일에 대문자가 있어도 소문자로 저장된다.")
         void 사번_공백_제거와_이메일은_소문자_저장() {
             CreateUserRequest req = new CreateUserRequest(
-                    " BR010 ", "김지점", " BR010@HyundaiParts.COM",
+                    " BR010 ", "김지점", "BR010@HyundaiParts.COM",
                     Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점", "주임",
-                    null
+                    WorkContext.DESK
             );
 
             adminUserService.createUser(req);
@@ -397,9 +397,9 @@ class AdminUserServiceTest {
             given(userRepository.existsByEmail("new@hyundaiparts.com")).willReturn(false);
 
             AdminUserDetailResponse response = adminUserService.updateUser(EMPLOYEE_NUMBER,
-                    request("  NEW@HyundaiParts.com ", Role.BRANCH_MANAGER, "WH-BR-002", " 서울 서초지점 "));
+                    request("NEW@HyundaiParts.com", Role.BRANCH_MANAGER, "WH-BR-002", " 서울 서초지점 "));
 
-            assertThat(user.getEmail()).isEqualTo("new@hyundaiparts.com");          // 공백 제거 + 소문자
+            assertThat(user.getEmail()).isEqualTo("new@hyundaiparts.com");          // 소문자
             assertThat(user.getRole()).isEqualTo(Role.BRANCH_MANAGER);
             assertThat(user.getTenancyType()).isEqualTo(TenancyType.BRANCH);
             assertThat(user.getTenancyCode()).isEqualTo("WH-BR-002");
@@ -427,13 +427,13 @@ class AdminUserServiceTest {
         }
 
         @Test
-        @DisplayName("성공: 이메일을 그대로 보내면(대소문자·공백만 달라도) 중복 검사를 하지 않는다")
+        @DisplayName("성공: 이메일을 그대로 보내면(대소문자만 달라도) 중복 검사를 하지 않는다")
         void 이메일_유지() {
             User user = branchStaff();
             given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
 
             adminUserService.updateUser(EMPLOYEE_NUMBER,
-                    request(" BR001@HyundaiParts.com", Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점"));
+                    request("BR001@HyundaiParts.com", Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점"));
 
             verify(userRepository, never()).existsByEmail(any());
             assertThat(user.getEmail()).isEqualTo("br001@hyundaiparts.com");
