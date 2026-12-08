@@ -4,14 +4,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.allright.serveruser.global.dto.PageResponse;
 import org.allright.serveruser.user.controller.docs.AdminUserControllerDocs;
-import org.allright.serveruser.user.dto.AdminUserSearchRequest;
-import org.allright.serveruser.user.dto.CreateUserRequest;
-import org.allright.serveruser.user.dto.CreateUserResponse;
+import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
-import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
 import org.allright.serveruser.user.service.AdminUserService;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -46,6 +43,16 @@ public class AdminUserController implements AdminUserControllerDocs {
     ) {
         requireAdmin(role);
         return adminUserService.getUsers(searchRequest, pageable);
+    }
+
+    @Override
+    @GetMapping("/{employeeNumber}")
+    public AdminUserDetailResponse getUser(
+            @RequestHeader(AuthHeaders.ROLE) String role,
+            @PathVariable String employeeNumber
+    ) {
+        requireAdmin(role);
+        return adminUserService.getUser(employeeNumber);
     }
 
     private void requireAdmin(String role) {
