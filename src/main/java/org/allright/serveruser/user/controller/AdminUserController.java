@@ -71,4 +71,15 @@ public class AdminUserController implements AdminUserControllerDocs {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
         }
     }
+
+    @Override
+    @PatchMapping("/{employeeNumber}/status")
+    public AdminUserDetailResponse changeUserActive(
+            @RequestHeader(AuthHeaders.ROLE) String role,
+            @PathVariable String employeeNumber,
+            @Valid @RequestBody AdminChangeUserActiveRequest req
+    ) {
+        requireAdmin(role);
+        return adminUserService.changeUserActive(employeeNumber, req);
+    }
 }
