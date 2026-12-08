@@ -1,5 +1,6 @@
 package org.allright.serveruser.user.service;
 
+import org.allright.serveruser.auth.repository.RefreshTokenRepository;
 import org.allright.serveruser.global.dto.PageResponse;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.user.dto.*;
@@ -47,12 +48,15 @@ class AdminUserServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private AdminUserService adminUserService;
 
     @BeforeEach
     void setUp() {
-        adminUserService = new AdminUserService(userRepository, passwordEncoder, CLOCK);
+        adminUserService = new AdminUserService(userRepository, refreshTokenRepository, passwordEncoder, CLOCK);
     }
 
     // 정상 케이스
@@ -527,6 +531,31 @@ class AdminUserServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.USER_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("성공: 역할·소속이 바뀌면 refresh 토큰을 모두 폐기한다")
+        void 권한_변경시_토큰_폐기() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.BRANCH_MANAGER, "WH-BR-002", "서울 서초지점"));
+
+            verify(refreshTokenRepository).deleteAll(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("성공: 역할·소속·근무 환경이 그대로면 refresh 토큰을 유지한다")
+        void 권한_유지시_토큰_유지() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.updateUser(EMPLOYEE_NUMBER, new AdminUserUpdateRequest(
+                    "새이름", user.getEmail(), user.getRole(), "점장",
+                    user.getTenancyCode(), user.getTenancyName(), user.getWorkContext()));
+
+            verify(refreshTokenRepository, never()).deleteAll(any());
         }
     }
 }

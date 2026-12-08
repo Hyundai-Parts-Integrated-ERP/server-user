@@ -2,6 +2,7 @@ package org.allright.serveruser.user.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.allright.serveruser.auth.repository.RefreshTokenRepository;
 import org.allright.serveruser.global.dto.PageResponse;
 import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.exception.UserErrorCode;
@@ -14,6 +15,7 @@ import org.allright.serveruser.user.domain.TenancyType;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.user.repository.UserSpecs;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,6 +51,7 @@ public class AdminUserService {
             Set.of("employeeNumber", "name", "role", "status", "createdAt", "lastLoginAt");
 
     private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
@@ -165,8 +168,28 @@ public class AdminUserService {
                 ? "HQ"
                 : req.tenancyName().trim();
 
+        // 토큰에 담긴 값이 바뀌는지 수정 전에 확인한다. (role, tenancyCode, workContext)
+        boolean tokenClaimsChanged = user.getRole() != req.role()
+                || !user.getTenancyCode().equals(req.tenancyCode())
+                || user.getWorkContext() != req.workContext();
+
         user.update(req.name(), email, req.role(), req.position(), req.tenancyCode(),
                 tenancyName, req.workContext(), OffsetDateTime.now(clock));
+
+        // user.update() 만으로도 저장은 수행되겠지만, 대신 메서드가 끝나고 수행된다.
+        // 동시성 문제로 문제가 생긴다면 바로 예외가 잡히도록 .flush()를 명시적으로 붙여준다.
+        try {
+            userRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL);
+        }
+
+        // 역할이나 소속이 바뀌면 refresh 토큰을 모두 삭제해, 재로그인 시 새 권한이 적용되도록 한다.
+        // 이미 발급된 액세스 토큰은 만료까지 이전 권한이 유지된다.
+        if (tokenClaimsChanged) {
+            refreshTokenRepository.deleteAll(user.getEmployeeNumber());
+            log.info("사용자 권한 변경으로 refresh 토큰 폐기 employeeNumber={}", user.getEmployeeNumber());
+        }
 
         return AdminUserDetailResponse.from(user);
     }
