@@ -53,7 +53,8 @@ class AdminUserControllerTest {
                 "email": "br010@hyundaiparts.com",
                 "role": "BRANCH_STAFF",
                 "tenancyCode": "WH-BR-001",
-                "tenancyName": "서울 강남지점"
+                "tenancyName": "서울 강남지점",
+                "workContext": "DESK"
             }
             """;
 
@@ -132,7 +133,8 @@ class AdminUserControllerTest {
                     "email": "br010@hyundaiparts.com",
                     "role": "BRANCH_STAFF",
                     "tenancyCode": "WH-BR-001",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -157,7 +159,8 @@ class AdminUserControllerTest {
                     "email": "not-email",
                     "role": "BRANCH_STAFF",
                     "tenancyCode": "WH-BR-001",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -179,7 +182,8 @@ class AdminUserControllerTest {
                     "name": "김지점",
                     "email": "br010@hyundaiparts.com",
                     "tenancyCode": "WH-BR-001",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -216,7 +220,8 @@ class AdminUserControllerTest {
                     "email": "br010@hyundaiparts.com",
                     "role": "BRANCH_STAFF",
                     "tenancyCode": "HQ",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -527,6 +532,21 @@ class AdminUserControllerTest {
                             .content(UPDATE_BODY))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        }
+
+        @Test
+        @DisplayName("실패: 근무 환경이 없으면 400 - VALIDATION_ERROR")
+        void 근무환경이_없으면_에러() throws Exception {
+            String body = VALID_BODY.replace(",\n    \"workContext\": \"DESK\"", "");
+
+            mockMvc.perform(post(URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("workContext"));
+
+            verifyNoInteractions(adminUserService);
         }
     }
 }

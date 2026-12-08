@@ -14,5 +14,5 @@ public record AdminUserUpdateRequest(
         @Size(max = 20) String position,
         @NotBlank @Size(max = 30) String tenancyCode,
         @NotBlank @Size(max = 50) String tenancyName,
-        WorkContext workContext
+        @NotNull WorkContext workContext
 ) { }
