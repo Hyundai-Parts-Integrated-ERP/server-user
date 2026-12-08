@@ -282,8 +282,9 @@ class AdminUserServiceTest {
         @DisplayName("성공: 결과가 없으면 빈 목록을 반환한다")
         void 빈_결과() {
             Pageable pageable = PageRequest.of(0, 10);
-            given(userRepository.findAll(any(Specification.class), eq(pageable)))
-                    .willReturn(Page.empty(pageable));
+            Pageable expected = PageRequest.of(0, 10, Sort.by("employeeNumber"));
+            given(userRepository.findAll(any(Specification.class), eq(expected)))
+                    .willReturn(Page.empty(expected));
 
             PageResponse<AdminUserSummaryResponse> result =
                     adminUserService.getUsers(noCondition, pageable);

@@ -18,6 +18,7 @@ import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.user.repository.UserSpecs;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -109,8 +110,22 @@ public class AdminUserService {
     ) {
         validateSort(pageable.getSort());
 
+        // 매번 검색할 때마다 같은 우선순위에 대해 결과가 달라질 수 있다.
+        // 때문에 사번을 추가적으로 덧붙여 순서를 지정한다.
+        Sort sort = pageable.getSort();
+        if (sort.getOrderFor("employeeNumber") == null) {
+            sort = sort.and(Sort.by("employeeNumber"));
+        }
+
+        // 사번이 추가로 등록된 새 정렬을 만든다.
+        Pageable stablePageable = PageRequest.of(
+                pageable.getPageNumber(),   // 클라이언트가 요청한 페이지 번호
+                pageable.getPageSize(),     // 클라이언트가 요청한 페이지 크기
+                sort                        // 사번이 덧붙여진 새 정렬
+        );
+
         Page<AdminUserSummaryResponse> users = userRepository
-                .findAll(UserSpecs.search(searchRequest), pageable)
+                .findAll(UserSpecs.search(searchRequest), stablePageable)
                 .map(AdminUserSummaryResponse::from);
 
         return PageResponse.from(users);
