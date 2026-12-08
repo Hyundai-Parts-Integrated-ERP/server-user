@@ -82,4 +82,14 @@ public class AdminUserController implements AdminUserControllerDocs {
         requireAdmin(role);
         return adminUserService.changeUserActive(employeeNumber, req);
     }
+
+    @Override
+    @PostMapping("/{employeeNumber}/reset-password")
+    public AdminResetUserPasswordResponse resetUserPassword(
+            @RequestHeader(AuthHeaders.ROLE) String role,
+            @PathVariable String employeeNumber
+    ) {
+        requireAdmin(role);
+        return adminUserService.resetUserPassword(employeeNumber);
+    }
 }
