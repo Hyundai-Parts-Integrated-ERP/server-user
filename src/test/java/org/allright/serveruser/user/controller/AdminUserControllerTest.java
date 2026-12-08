@@ -3,10 +3,8 @@ package org.allright.serveruser.user.controller;
 import org.allright.serveruser.global.config.SecurityConfig;
 import org.allright.serveruser.global.dto.PageResponse;
 import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.dto.AdminUserSearchRequest;
-import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
-import org.allright.serveruser.user.dto.CreateUserRequest;
-import org.allright.serveruser.user.dto.CreateUserResponse;
+import org.allright.serveruser.user.domain.WorkContext;
+import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.user.exception.UserErrorCode;
@@ -26,11 +24,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -343,6 +344,67 @@ class AdminUserControllerTest {
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
             verifyNoInteractions(adminUserService);
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /admin/users/{employeeNumber}")
+    class GetUser {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final String DETAIL_URL = URL + "/" + EMPLOYEE_NUMBER;
+
+        private AdminUserDetailResponse detail() {
+            return AdminUserDetailResponse.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .name("김지점")
+                    .email("br001@hyundaiparts.com")
+                    .role(Role.BRANCH_MANAGER)
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .workContext(WorkContext.DESK)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(OffsetDateTime.of(2026, 1, 1, 0, 0, 0, 0, ZoneOffset.ofHours(9)))
+                    .build();
+        }
+
+        @Test
+        @DisplayName("성공: 사번으로 조회하면 상세 정보로 200 응답")
+        void 상세_조회_성공() throws Exception {
+            given(adminUserService.getUser(EMPLOYEE_NUMBER)).willReturn(detail());
+
+            mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.employeeNumber").value(EMPLOYEE_NUMBER))
+                    .andExpect(jsonPath("$.email").value("br001@hyundaiparts.com"))
+                    .andExpect(jsonPath("$.workContext").value("DESK"))
+                    .andExpect(jsonPath("$.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.createdAt").value("2026-01-01T00:00:00+09:00"))
+                    .andExpect(jsonPath("$.lastLoginAt").isEmpty());
+
+            verify(adminUserService).getUser(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
+        void ADMIN이_아닌_경우() throws Exception {
+            mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "HQ_MANAGER"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 404 USER_NOT_FOUND")
+        void 사용자가_없는_경우() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND))
+                    .given(adminUserService).getUser(EMPLOYEE_NUMBER);
+
+            mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         }
     }
 }

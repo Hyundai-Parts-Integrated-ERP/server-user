@@ -1,14 +1,8 @@
 package org.allright.serveruser.user.service;
 
 import org.allright.serveruser.global.dto.PageResponse;
-import org.allright.serveruser.user.dto.AdminUserSearchRequest;
-import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
-import org.allright.serveruser.user.dto.CreateUserRequest;
-import org.allright.serveruser.user.dto.CreateUserResponse;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.domain.*;
+import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
@@ -31,6 +25,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -304,6 +299,63 @@ class AdminUserServiceTest {
                     .isEqualTo(CommonErrorCode.VALIDATION_ERROR);
 
             verify(userRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("getUser")
+    class GetUser {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+
+        private User savedUser() {
+            return User.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .name("김지점")
+                    .email("br001@hyundaiparts.com")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .role(Role.BRANCH_MANAGER)
+                    .position("지점장")
+                    .workContext(WorkContext.DESK)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(NOW)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("성공: 사번으로 사용자를 찾아 상세 응답으로 변환한다")
+        void 상세_조회_성공() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.of(savedUser()));
+
+            AdminUserDetailResponse response = adminUserService.getUser(EMPLOYEE_NUMBER);
+
+            assertThat(response.employeeNumber()).isEqualTo(EMPLOYEE_NUMBER);
+            assertThat(response.email()).isEqualTo("br001@hyundaiparts.com");
+            assertThat(response.role()).isEqualTo(Role.BRANCH_MANAGER);
+            assertThat(response.tenancyType()).isEqualTo(TenancyType.BRANCH);
+            assertThat(response.tenancyCode()).isEqualTo("WH-BR-001");
+            assertThat(response.workContext()).isEqualTo(WorkContext.DESK);
+            assertThat(response.status()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(response.createdAt()).isEqualTo(NOW);
+            assertThat(response.updatedAt()).isEqualTo(NOW);
+            assertThat(response.lastLoginAt()).isNull();
+            assertThat(response.passwordChangedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("실패: 사번에 해당하는 사용자가 없으면 USER_NOT_FOUND")
+        void 사용자가_없는_경우() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER))
+                    .willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> adminUserService.getUser(EMPLOYEE_NUMBER))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND);
         }
     }
 }
