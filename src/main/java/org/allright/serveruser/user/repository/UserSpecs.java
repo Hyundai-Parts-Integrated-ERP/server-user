@@ -38,10 +38,17 @@ public final class UserSpecs {
         // null이면 조건에서 빠진다.
         if (keyword == null || keyword.isBlank()) return null;
 
-        String like = "%" + keyword.trim().toLowerCase() + "%";
+        // 검색어 자체로 "%"나 "_" 등이 들어올 경우 이스케이프 문자로 인식될 수 있으므로 이를 방지
+        // "\"를 이스케이프 문자로 지정
+        String escaped = keyword.trim().toLowerCase()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+
+        String like = "%" + escaped + "%";
         return (root, query, cb) -> cb.or(
-                cb.like(cb.lower(root.get("employeeNumber")), like),
-                cb.like(cb.lower(root.get("name")), like)
+                cb.like(cb.lower(root.get("employeeNumber")), like, '\\'),
+                cb.like(cb.lower(root.get("name")), like, '\\')
         );
 
     }
