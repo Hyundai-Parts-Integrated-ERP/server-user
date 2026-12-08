@@ -1,6 +1,7 @@
 package org.allright.serveruser.user.controller;
 
 import org.allright.serveruser.global.config.SecurityConfig;
+import org.allright.serveruser.user.domain.WorkContext;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
 import org.allright.serveruser.user.dto.MyInfoResponse;
 import org.allright.serveruser.user.domain.Role;
@@ -62,6 +63,7 @@ class UserControllerTest {
                 .tenancyCode("HQ")
                 .tenancyName("본사")
                 .position("대리")
+                .workContext(WorkContext.DESK)
                 .status(UserStatus.ACTIVE)
                 .createdAt(CREATED_AT)
                 .build()
@@ -196,6 +198,7 @@ class UserControllerTest {
                     .andExpect(jsonPath("$.role").value("HQ_STAFF"))
                     .andExpect(jsonPath("$.tenancyName").value("본사"))
                     .andExpect(jsonPath("$.position").value("대리"))
+                    .andExpect(jsonPath("$.workContext").value("DESK"))
                     .andExpect(jsonPath("$.status").value("ACTIVE"))
                     .andExpect(jsonPath("$.createdAt").value("2026-01-01T09:30:15+09:00"));
         }
