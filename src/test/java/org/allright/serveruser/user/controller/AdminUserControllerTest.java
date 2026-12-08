@@ -549,4 +549,99 @@ class AdminUserControllerTest {
             verifyNoInteractions(adminUserService);
         }
     }
+
+    @Nested
+    @DisplayName("PATCH /admin/users/{employeeNumber}/status")
+    class ChangeUserActive {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final String STATUS_URL = URL + "/" + EMPLOYEE_NUMBER + "/status";
+
+        private String body(String status) {
+            return """
+                { "status": "%s" }
+                """.formatted(status);
+        }
+
+        private AdminUserDetailResponse suspended() {
+            return AdminUserDetailResponse.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .role(Role.BRANCH_STAFF)
+                    .status(UserStatus.SUSPENDED)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("성공: 정지하면 변경된 상태로 200 응답")
+        void 정지_성공() throws Exception {
+            given(adminUserService.changeUserActive(eq(EMPLOYEE_NUMBER), any(AdminChangeUserActiveRequest.class)))
+                    .willReturn(suspended());
+
+            mockMvc.perform(patch(STATUS_URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body("SUSPENDED")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.employeeNumber").value(EMPLOYEE_NUMBER))
+                    .andExpect(jsonPath("$.status").value("SUSPENDED"));
+
+            ArgumentCaptor<AdminChangeUserActiveRequest> captor =
+                    ArgumentCaptor.forClass(AdminChangeUserActiveRequest.class);
+            verify(adminUserService).changeUserActive(eq(EMPLOYEE_NUMBER), captor.capture());
+            assertThat(captor.getValue().status()).isEqualTo(UserStatus.SUSPENDED);
+        }
+
+        @Test
+        @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
+        void ADMIN이_아닌_경우() throws Exception {
+            mockMvc.perform(patch(STATUS_URL)
+                            .header(AuthHeaders.ROLE, "HQ_MANAGER")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body("SUSPENDED")))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: status가 없으면 400 VALIDATION_ERROR")
+        void status_누락() throws Exception {
+            mockMvc.perform(patch(STATUS_URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 없는 status 값이면 400 VALIDATION_ERROR")
+        void 잘못된_status() throws Exception {
+            mockMvc.perform(patch(STATUS_URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body("DELETED")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 대상이 ADMIN 계정이면 403 ADMIN_NOT_MODIFIABLE")
+        void ADMIN_계정() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.ADMIN_NOT_MODIFIABLE))
+                    .given(adminUserService).changeUserActive(eq("ADMIN"), any(AdminChangeUserActiveRequest.class));
+
+            mockMvc.perform(patch(URL + "/ADMIN/status")
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body("SUSPENDED")))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ADMIN_NOT_MODIFIABLE"));
+        }
+    }
 }
