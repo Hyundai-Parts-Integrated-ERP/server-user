@@ -1,6 +1,10 @@
 package org.allright.serveruser.user.controller;
 
 import org.allright.serveruser.global.config.SecurityConfig;
+import org.allright.serveruser.global.dto.PageResponse;
+import org.allright.serveruser.user.domain.TenancyType;
+import org.allright.serveruser.user.dto.AdminUserSearchRequest;
+import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
 import org.allright.serveruser.user.dto.CreateUserRequest;
 import org.allright.serveruser.user.dto.CreateUserResponse;
 import org.allright.serveruser.user.domain.Role;
@@ -12,17 +16,24 @@ import org.allright.serveruser.user.service.AdminUserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
+import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -220,4 +231,118 @@ class AdminUserControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("GET /admin/users")
+    class GetUsers {
+
+        private PageResponse<AdminUserSummaryResponse> onePage() {
+            AdminUserSummaryResponse user = AdminUserSummaryResponse.builder()
+                    .employeeNumber("BR001")
+                    .name("김지점")
+                    .role(Role.BRANCH_MANAGER)
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .status(UserStatus.ACTIVE)
+                    .build();
+            return new PageResponse<>(List.of(user), 0, 10, 1, 1);
+        }
+
+        @Test
+        @DisplayName("성공: 조건 없이 요청하면 기본 페이지(0, 10, 사번 오름차순)로 조회한다")
+        void 기본_조회() throws Exception {
+            given(adminUserService.getUsers(any(), any())).willReturn(onePage());
+
+            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].employeeNumber").value("BR001"))
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.page").value(0));
+
+            ArgumentCaptor<AdminUserSearchRequest> search = ArgumentCaptor.forClass(AdminUserSearchRequest.class);
+            ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+            verify(adminUserService).getUsers(search.capture(), page.capture());
+
+            assertThat(search.getValue().keyword()).isNull();
+            assertThat(search.getValue().role()).isNull();
+            assertThat(page.getValue().getPageNumber()).isZero();
+            assertThat(page.getValue().getPageSize()).isEqualTo(10);
+            assertThat(page.getValue().getSort().getOrderFor("employeeNumber").getDirection())
+                    .isEqualTo(Sort.Direction.ASC);
+        }
+
+        @Test
+        @DisplayName("성공: 검색 조건과 페이지 파라미터가 그대로 서비스에 전달된다")
+        void 검색_조건_바인딩() throws Exception {
+            given(adminUserService.getUsers(any(), any())).willReturn(onePage());
+
+            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN")
+                            .param("keyword", "김")
+                            .param("role", "BRANCH_MANAGER")
+                            .param("tenancyType", "BRANCH")
+                            .param("tenancyCode", "WH-BR-001")
+                            .param("status", "ACTIVE")
+                            .param("page", "2")
+                            .param("size", "20")
+                            .param("sort", "createdAt,desc"))
+                    .andExpect(status().isOk());
+
+            ArgumentCaptor<AdminUserSearchRequest> search = ArgumentCaptor.forClass(AdminUserSearchRequest.class);
+            ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+            verify(adminUserService).getUsers(search.capture(), page.capture());
+
+            assertThat(search.getValue().keyword()).isEqualTo("김");
+            assertThat(search.getValue().role()).isEqualTo(Role.BRANCH_MANAGER);
+            assertThat(search.getValue().tenancyType()).isEqualTo(TenancyType.BRANCH);
+            assertThat(search.getValue().tenancyCode()).isEqualTo("WH-BR-001");
+            assertThat(search.getValue().status()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(page.getValue().getPageNumber()).isEqualTo(2);
+            assertThat(page.getValue().getPageSize()).isEqualTo(20);
+            assertThat(page.getValue().getSort().getOrderFor("createdAt").getDirection())
+                    .isEqualTo(Sort.Direction.DESC);
+        }
+
+        @Test
+        @DisplayName("성공: size가 100을 넘으면 100으로 조정된다")
+        void 페이지_크기_상한() throws Exception {
+            given(adminUserService.getUsers(any(), any())).willReturn(onePage());
+
+            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN").param("size", "500"))
+                    .andExpect(status().isOk());
+
+            ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+            verify(adminUserService).getUsers(any(), page.capture());
+            assertThat(page.getValue().getPageSize()).isEqualTo(100);
+        }
+
+        @Test
+        @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
+        void ADMIN이_아닌_경우() throws Exception {
+            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "HQ_MANAGER"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 없는 역할 값으로 필터하면 400 VALIDATION_ERROR")
+        void 잘못된_enum_값() throws Exception {
+            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN").param("role", "WRONG"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 검색어가 50자를 넘으면 400 VALIDATION_ERROR")
+        void 검색어_길이_초과() throws Exception {
+            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN").param("keyword", "가".repeat(51)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(adminUserService);
+        }
+    }
 }
