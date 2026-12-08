@@ -1,5 +1,8 @@
 package org.allright.serveruser.user.service;
 
+import org.allright.serveruser.global.dto.PageResponse;
+import org.allright.serveruser.user.dto.AdminUserSearchRequest;
+import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
 import org.allright.serveruser.user.dto.CreateUserRequest;
 import org.allright.serveruser.user.dto.CreateUserResponse;
 import org.allright.serveruser.user.domain.Role;
@@ -18,6 +21,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -30,6 +35,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -227,6 +233,77 @@ class AdminUserServiceTest {
             CreateUserResponse req2 = adminUserService.createUser(branchStaffRequest());
 
             assertThat(req1.temporaryPassword()).isNotEqualTo(req2.temporaryPassword());
+        }
+    }
+
+    @Nested
+    @DisplayName("getUsers")
+    class GetUsers {
+
+        private final AdminUserSearchRequest noCondition =
+                new AdminUserSearchRequest(null, null, null, null, null);
+
+        private User savedUser(String employeeNumber) {
+            return User.builder()
+                    .employeeNumber(employeeNumber)
+                    .name("김지점")
+                    .email(employeeNumber.toLowerCase() + "@hyundaiparts.com")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .role(Role.BRANCH_STAFF)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(NOW)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("성공: 조회 결과를 목록 응답으로 바꾸고 페이지 정보를 함께 반환한다")
+        void 목록_조회_성공() {
+            Pageable pageable = PageRequest.of(0, 2, Sort.by("employeeNumber"));
+            given(userRepository.findAll(any(Specification.class), eq(pageable)))
+                    .willReturn(new PageImpl<>(
+                            List.of(savedUser("BR001"), savedUser("BR002")), pageable, 5));
+
+            PageResponse<AdminUserSummaryResponse> result =
+                    adminUserService.getUsers(noCondition, pageable);
+
+            assertThat(result.content()).extracting(AdminUserSummaryResponse::employeeNumber)
+                    .containsExactly("BR001", "BR002");
+            assertThat(result.content().get(0).createdAt()).isEqualTo(NOW);
+            assertThat(result.page()).isZero();
+            assertThat(result.size()).isEqualTo(2);
+            assertThat(result.totalElements()).isEqualTo(5);
+            assertThat(result.totalPages()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("성공: 결과가 없으면 빈 목록을 반환한다")
+        void 빈_결과() {
+            Pageable pageable = PageRequest.of(0, 10);
+            Pageable expected = PageRequest.of(0, 10, Sort.by("employeeNumber"));
+            given(userRepository.findAll(any(Specification.class), eq(expected)))
+                    .willReturn(Page.empty(expected));
+
+            PageResponse<AdminUserSummaryResponse> result =
+                    adminUserService.getUsers(noCondition, pageable);
+
+            assertThat(result.content()).isEmpty();
+            assertThat(result.totalElements()).isZero();
+        }
+
+        @Test
+        @DisplayName("실패: 허용하지 않은 항목으로 정렬하면 VALIDATION_ERROR, 조회하지 않는다")
+        void 허용되지_않은_정렬() {
+            Pageable pageable = PageRequest.of(0, 10, Sort.by("password"));
+
+            assertThatThrownBy(() -> adminUserService.getUsers(noCondition, pageable))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(CommonErrorCode.VALIDATION_ERROR);
+
+            verify(userRepository, never()).findAll(any(Specification.class), any(Pageable.class));
         }
     }
 }
