@@ -194,6 +194,67 @@ public class AdminUserService {
         return AdminUserDetailResponse.from(user);
     }
 
+    @Transactional
+    public AdminUserDetailResponse changeUserActive(String employeeNumber,
+                                                    AdminChangeUserActiveRequest req) {
+
+        // 상태 변경에 PENDING은 고려하지 않는다.
+        if (req.status() == UserStatus.PENDING) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                    new ErrorResponse.FieldViolation(
+                            "status", "ACTIVE 또는 SUSPENDED만 지정할 수 있습니다.")
+            ));
+        }
+
+        User user = userRepository.findByEmployeeNumber(employeeNumber)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        // 어드민 계정은 상태 변경 불가
+        requireNotAdminTarget(user.getRole());
+
+        // 따로 저장하지 않아도 Dirty Checking이 인식된다.
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        if (req.status() == UserStatus.SUSPENDED) {
+            user.suspend(now);
+        } else {
+            user.activate(now);
+        }
+
+        // 어느 상태로 변경되든 리프레시 토큰 폐기
+        refreshTokenRepository.deleteAll(user.getEmployeeNumber());
+        log.info("사용자 활성 상태 변경으로 refresh 토큰 폐기 employeeNumber={} status={}",
+                user.getEmployeeNumber(), user.getStatus());
+
+        return AdminUserDetailResponse.from(user);
+    }
+
+    @Transactional
+    public AdminResetUserPasswordResponse resetUserPassword(String employeeNumber) {
+
+        User user = userRepository.findByEmployeeNumber(employeeNumber)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        // 어드민은 비밀번호 리셋 불가
+        requireNotAdminTarget(user.getRole());
+
+        // 정지된 사용자는 비밀번호 리셋 불가
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new BusinessException(UserErrorCode.SUSPENDED_USER_PASSWORD_RESET);
+        }
+
+        String temporaryPassword = generateTemporaryPassword();
+        user.resetPassword(
+                passwordEncoder.encode(temporaryPassword),
+                OffsetDateTime.now(clock)
+        );
+
+        refreshTokenRepository.deleteAll(employeeNumber);
+
+        log.info("임시 비밀번호 재발급 employeeNumber={}", employeeNumber);
+        return AdminResetUserPasswordResponse.from(temporaryPassword);
+
+    }
+
     private void validateTenancy(CreateUserRequest req, TenancyType tenancyType) {
 
         // tenancyType은 HQ인데 tenancyCode는 HQ가 아닌 경우

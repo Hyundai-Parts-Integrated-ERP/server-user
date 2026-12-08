@@ -558,4 +558,282 @@ class AdminUserServiceTest {
             verify(refreshTokenRepository, never()).deleteAll(any());
         }
     }
+
+    @Nested
+    @DisplayName("changeUserActive")
+    class ChangeUserActive {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final OffsetDateTime CREATED_AT = NOW.minusMonths(3);
+
+        private User user(UserStatus status) {
+            return User.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .name("김지점")
+                    .email("br001@hyundaiparts.com")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .role(Role.BRANCH_STAFF)
+                    .workContext(WorkContext.DESK)
+                    .status(status)
+                    .createdAt(CREATED_AT)
+                    .build();
+        }
+
+        // 비밀번호를 바꾼 적이 있는 사용자
+        private User userWithPasswordChanged(UserStatus status) {
+            User user = user(UserStatus.PENDING);
+            user.changePassword("newEncoded", CREATED_AT.plusDays(1));   // passwordChangedAt 설정, ACTIVE로 전환
+            if (status == UserStatus.SUSPENDED) {
+                user.suspend(CREATED_AT.plusDays(2));
+            }
+            return user;
+        }
+
+        private AdminChangeUserActiveRequest request(UserStatus status) {
+            return new AdminChangeUserActiveRequest(status);
+        }
+
+        @Test
+        @DisplayName("성공: 정지하면 SUSPENDED가 되고, 수정 시각이 바뀌고, refresh 토큰을 모두 폐기한다")
+        void 정지_성공() {
+            User user = userWithPasswordChanged(UserStatus.ACTIVE);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            AdminUserDetailResponse response =
+                    adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.SUSPENDED));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.SUSPENDED);
+            assertThat(user.getUpdatedAt()).isEqualTo(NOW);
+            assertThat(response.status()).isEqualTo(UserStatus.SUSPENDED);
+            verify(refreshTokenRepository).deleteAll(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("성공: 비밀번호를 바꾼 적이 있는 사용자의 정지를 풀면 ACTIVE가 된다")
+        void 정지_해제_ACTIVE() {
+            User user = userWithPasswordChanged(UserStatus.SUSPENDED);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.ACTIVE));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(user.getUpdatedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("성공: 임시 비밀번호를 바꾸지 않은 사용자의 정지를 풀면 PENDING으로 돌아간다")
+        void 정지_해제_PENDING() {
+            User user = user(UserStatus.SUSPENDED);   // passwordChangedAt 없음
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.ACTIVE));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+            assertThat(user.isPasswordChangeRequired()).isTrue();
+        }
+
+        @Test
+        @DisplayName("성공: PENDING 사용자에게 ACTIVE를 보내도 비밀번호 변경 없이 ACTIVE가 되지 않는다")
+        void PENDING_사용자_우회_방지() {
+            User user = user(UserStatus.PENDING);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.ACTIVE));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("성공: 이미 정지된 사용자를 다시 정지해도 에러 없이 SUSPENDED로 유지된다")
+        void 정지_멱등() {
+            User user = user(UserStatus.SUSPENDED);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.SUSPENDED));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.SUSPENDED);
+        }
+
+        @Test
+        @DisplayName("실패: PENDING을 요청하면 VALIDATION_ERROR, 사용자를 조회하지 않는다")
+        void PENDING_요청() {
+            assertThatThrownBy(() -> adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.PENDING)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(CommonErrorCode.VALIDATION_ERROR);
+
+            verify(userRepository, never()).findByEmployeeNumber(any());
+            verify(refreshTokenRepository, never()).deleteAll(any());
+        }
+
+        @Test
+        @DisplayName("실패: 대상이 ADMIN 계정이면 ADMIN_NOT_MODIFIABLE, 토큰을 폐기하지 않는다")
+        void ADMIN_계정() {
+            User admin = User.builder()
+                    .employeeNumber("ADMIN")
+                    .name("관리자")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.HQ)
+                    .tenancyCode("HQ")
+                    .tenancyName("HQ")
+                    .role(Role.ADMIN)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(CREATED_AT)
+                    .build();
+            given(userRepository.findByEmployeeNumber("ADMIN")).willReturn(Optional.of(admin));
+
+            assertThatThrownBy(() -> adminUserService.changeUserActive("ADMIN", request(UserStatus.SUSPENDED)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.ADMIN_NOT_MODIFIABLE);
+
+            assertThat(admin.getStatus()).isEqualTo(UserStatus.ACTIVE);
+            verify(refreshTokenRepository, never()).deleteAll(any());
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 USER_NOT_FOUND")
+        void 사용자가_없는_경우() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> adminUserService.changeUserActive(EMPLOYEE_NUMBER, request(UserStatus.SUSPENDED)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND);
+        }
+    }
+
+    @Nested
+    @DisplayName("resetUserPassword")
+    class ResetUserPassword {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final OffsetDateTime CREATED_AT = NOW.minusMonths(3);
+
+        private User user(UserStatus status) {
+            return User.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .name("김지점")
+                    .email("br001@hyundaiparts.com")
+                    .encodedPassword(passwordEncoder.encode("oldPassword1"))
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .role(Role.BRANCH_STAFF)
+                    .workContext(WorkContext.DESK)
+                    .status(status)
+                    .createdAt(CREATED_AT)
+                    .build();
+        }
+
+        // 비밀번호를 직접 바꾼 적이 있는 ACTIVE 사용자
+        private User activeUser() {
+            User user = user(UserStatus.PENDING);
+            user.changePassword(passwordEncoder.encode("myPassword1"), CREATED_AT.plusDays(1));
+            return user;
+        }
+
+        @Test
+        @DisplayName("성공: 임시 비밀번호로 바뀌고, PENDING이 되며, refresh 토큰을 모두 폐기한다")
+        void 재발급_성공() {
+            User user = activeUser();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            AdminResetUserPasswordResponse response = adminUserService.resetUserPassword(EMPLOYEE_NUMBER);
+
+            String temporaryPassword = response.temporaryPassword();
+            assertThat(temporaryPassword).hasSize(8);
+            assertThat(user.getPassword()).isNotEqualTo(temporaryPassword);                       // 평문 저장 금지
+            assertThat(passwordEncoder.matches(temporaryPassword, user.getPassword())).isTrue();  // 임시 비밀번호로 로그인 가능
+            assertThat(passwordEncoder.matches("myPassword1", user.getPassword())).isFalse();     // 이전 비밀번호는 무효
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+            assertThat(user.isPasswordChangeRequired()).isTrue();
+            assertThat(user.getPasswordChangedAt()).isNull();
+            assertThat(user.getUpdatedAt()).isEqualTo(NOW);
+            verify(refreshTokenRepository).deleteAll(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("성공: 재발급 후 정지했다가 풀어도 PENDING으로 돌아가 비밀번호 변경을 건너뛸 수 없다")
+        void 재발급_후_정지_해제() {
+            User user = activeUser();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.resetUserPassword(EMPLOYEE_NUMBER);
+            user.suspend(NOW.plusHours(1));
+            user.activate(NOW.plusHours(2));
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("성공: PENDING 사용자에게 재발급하면 새 임시 비밀번호로 바뀌고 PENDING이 유지된다")
+        void PENDING_사용자_재발급() {
+            User user = user(UserStatus.PENDING);
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            AdminResetUserPasswordResponse response = adminUserService.resetUserPassword(EMPLOYEE_NUMBER);
+
+            assertThat(passwordEncoder.matches(response.temporaryPassword(), user.getPassword())).isTrue();
+            assertThat(passwordEncoder.matches("oldPassword1", user.getPassword())).isFalse();
+            assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("실패: 정지된 사용자면 SUSPENDED_USER_PASSWORD_RESET, 비밀번호와 상태가 바뀌지 않는다")
+        void 정지된_사용자() {
+            User user = user(UserStatus.SUSPENDED);
+            String before = user.getPassword();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> adminUserService.resetUserPassword(EMPLOYEE_NUMBER))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.SUSPENDED_USER_PASSWORD_RESET);
+
+            assertThat(user.getPassword()).isEqualTo(before);
+            assertThat(user.getStatus()).isEqualTo(UserStatus.SUSPENDED);   // 정지가 풀리지 않음
+            verify(refreshTokenRepository, never()).deleteAll(any());
+        }
+
+        @Test
+        @DisplayName("실패: 대상이 ADMIN 계정이면 ADMIN_NOT_MODIFIABLE")
+        void ADMIN_계정() {
+            User admin = User.builder()
+                    .employeeNumber("ADMIN")
+                    .name("관리자")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.HQ)
+                    .tenancyCode("HQ")
+                    .tenancyName("HQ")
+                    .role(Role.ADMIN)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(CREATED_AT)
+                    .build();
+            given(userRepository.findByEmployeeNumber("ADMIN")).willReturn(Optional.of(admin));
+
+            assertThatThrownBy(() -> adminUserService.resetUserPassword("ADMIN"))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.ADMIN_NOT_MODIFIABLE);
+
+            assertThat(admin.getPassword()).isEqualTo("encoded");
+            verify(refreshTokenRepository, never()).deleteAll(any());
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 USER_NOT_FOUND")
+        void 사용자가_없는_경우() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> adminUserService.resetUserPassword(EMPLOYEE_NUMBER))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND);
+        }
+    }
 }
