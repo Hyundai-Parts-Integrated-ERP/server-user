@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 @Entity
 @Table(name = "users")
@@ -30,7 +30,7 @@ public class User {
     @Column(nullable = false)
     private String password;
 
-    private LocalDateTime passwordChangedAt;
+    private OffsetDateTime passwordChangedAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
@@ -57,31 +57,20 @@ public class User {
     @Column(nullable = false, length = 10)
     private UserStatus status = UserStatus.PENDING;
 
-    private LocalDateTime lastLoginAt;
+    private OffsetDateTime lastLoginAt;
 
     @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
+    private OffsetDateTime createdAt;
 
     @Column(nullable = false)
-    private LocalDateTime updatedAt;
-
-    @PrePersist
-    void onCreate() {
-        if (createdAt == null) createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
+    private OffsetDateTime updatedAt;
 
     @Builder
     private User(
             String employeeNumber, String name, String email, String encodedPassword,
             TenancyType tenancyType, String tenancyCode, String tenancyName,
             Role role, String position, WorkContext workContext, UserStatus status,
-            LocalDateTime createdAt
+            OffsetDateTime createdAt
     ) {
         this.employeeNumber = employeeNumber;
         this.name = name;
@@ -95,27 +84,31 @@ public class User {
         this.workContext = workContext;
         this.status = (status != null) ? status : UserStatus.PENDING;
         this.createdAt = createdAt;
+        this.updatedAt = createdAt;
     }
 
-    public void updateLastLogin() {
-        this.lastLoginAt = LocalDateTime.now();
+    public void updateLastLogin(OffsetDateTime at) {
+        this.lastLoginAt = at;
     }
 
     public boolean isPasswordChangeRequired() {
         return status == UserStatus.PENDING;
     }
 
-    public void changePassword(String encodedPassword) {
+    public void changePassword(String encodedPassword, OffsetDateTime at) {
         this.password = encodedPassword;
-        this.passwordChangedAt = LocalDateTime.now();
+        this.passwordChangedAt = at;
 
         if (this.status == UserStatus.PENDING) {
             this.status = UserStatus.ACTIVE;
         }
+
+        this.updatedAt = at;
     }
 
-    public void resetPassword(String encodedTemporaryPassword) {
+    public void resetPassword(String encodedTemporaryPassword, OffsetDateTime at) {
         this.password = encodedTemporaryPassword;
         this.status = UserStatus.PENDING;
+        this.updatedAt = at;
     }
 }
