@@ -55,6 +55,17 @@ public class AdminUserController implements AdminUserControllerDocs {
         return adminUserService.getUser(employeeNumber);
     }
 
+    @Override
+    @PatchMapping("/{employeeNumber}")
+    public AdminUserDetailResponse updateUser(
+            @RequestHeader(AuthHeaders.ROLE) String role,
+            @PathVariable String employeeNumber,
+            @Valid @RequestBody AdminUserUpdateRequest req
+    ) {
+        requireAdmin(role);
+        return adminUserService.updateUser(employeeNumber, req);
+    }
+
     private void requireAdmin(String role) {
         if (!Role.ADMIN.name().equals(role)) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN);
