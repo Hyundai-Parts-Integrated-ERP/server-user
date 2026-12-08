@@ -2,14 +2,19 @@ package org.allright.serveruser.user.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.allright.serveruser.global.dto.PageResponse;
 import org.allright.serveruser.user.controller.docs.AdminUserControllerDocs;
+import org.allright.serveruser.user.dto.AdminUserSearchRequest;
 import org.allright.serveruser.user.dto.CreateUserRequest;
 import org.allright.serveruser.user.dto.CreateUserResponse;
 import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
+import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
 import org.allright.serveruser.user.service.AdminUserService;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,6 +35,17 @@ public class AdminUserController implements AdminUserControllerDocs {
         // 어드민 권한 확인
         requireAdmin(role);
         return adminUserService.createUser(req);
+    }
+
+    @Override
+    @GetMapping
+    public PageResponse<AdminUserSummaryResponse> getUsers(
+            @RequestHeader(AuthHeaders.ROLE) String role,
+            @Valid @ModelAttribute AdminUserSearchRequest searchRequest,
+            @PageableDefault(size = 10, sort = "employeeNumber") Pageable pageable
+    ) {
+        requireAdmin(role);
+        return adminUserService.getUsers(searchRequest, pageable);
     }
 
     private void requireAdmin(String role) {

@@ -9,9 +9,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.allright.serveruser.global.dto.PageResponse;
+import org.allright.serveruser.user.dto.AdminUserSearchRequest;
 import org.allright.serveruser.user.dto.CreateUserRequest;
 import org.allright.serveruser.user.dto.CreateUserResponse;
 import org.allright.serveruser.global.exception.ErrorResponse;
+import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 
 @Tag(name = "Admin User", description = "어드민 전용 사용자 관리")
@@ -122,4 +127,87 @@ public interface AdminUserControllerDocs {
             @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
             String role,
             CreateUserRequest req);
+
+    @Operation(summary = "사용자 목록 조회",
+            description = """
+                어드민이 사용자 목록을 검색·필터·페이지 단위로 조회함
+                - `ADMIN` 역할만 호출할 수 있음
+                - 검색 조건은 모두 선택이며, 값이 있는 조건만 AND로 적용함 (조건이 없으면 전체 조회)
+                  - `keyword`: 사번 또는 이름 부분 일치 (대소문자 무시)
+                  - `role`, `tenancyType`, `tenancyCode`, `status`: 정확히 일치
+                - 페이지: `page`는 0부터 시작, `size` 기본 10, 최대 100 (100을 넘으면 100으로 조정됨)
+                - 정렬: 기본 `employeeNumber,asc`
+                  - 정렬할 수 있는 항목: `employeeNumber`, `name`, `role`, `status`, `createdAt`, `lastLoginAt`
+                  - 예: `sort=createdAt,desc`
+                - 액세스 토큰 검증은 Gateway에서 처리하며, 역할은 Gateway가 `X-User-Role` 헤더로 전달함
+                """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            examples = @ExampleObject(name = "OK", value = """
+                                {
+                                    "content": [
+                                        {
+                                            "employeeNumber": "BR001",
+                                            "name": "김지점",
+                                            "email": "br001@hyundaiparts.com",
+                                            "role": "BRANCH_MANAGER",
+                                            "tenancyType": "BRANCH",
+                                            "tenancyName": "서울 강남지점",
+                                            "tenancyCode": "WH-BR-001",
+                                            "position": "지점장",
+                                            "workContext": "DESK",
+                                            "status": "ACTIVE",
+                                            "lastLoginAt": "2026-12-04T09:12:30+09:00",
+                                            "createdAt": "2026-01-01T00:00:00+09:00"
+                                        }
+                                    ],
+                                    "page": 0,
+                                    "size": 10,
+                                    "totalElements": 1,
+                                    "totalPages": 1
+                                }
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                        - `VALIDATION_ERROR`: 정렬할 수 없는 항목으로 정렬을 요청했거나, `keyword`·`tenancyCode` 길이를 넘었거나, `role`·`tenancyType`·`status`에 없는 값을 보낸 경우
+                        """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "VALIDATION_ERROR (정렬 항목)", value = """
+                                {
+                                    "code": "VALIDATION_ERROR",
+                                    "message": "입력값을 확인해 주세요.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                    "errors": [
+                                        { "field": "sort", "reason": "정렬할 수 없는 항목입니다: password" }
+                                    ]
+                                }
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `FORBIDDEN`: 요청자가 `ADMIN`이 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "FORBIDDEN", value = """
+                                {
+                                    "code": "FORBIDDEN",
+                                    "message": "접근 권한이 없습니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """)))
+    })
+    PageResponse<AdminUserSummaryResponse> getUsers(
+            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
+            String role,
+            @ParameterObject AdminUserSearchRequest searchRequest,
+            @ParameterObject Pageable pageable);
 }

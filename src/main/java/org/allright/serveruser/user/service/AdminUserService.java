@@ -2,8 +2,11 @@ package org.allright.serveruser.user.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.allright.serveruser.global.dto.PageResponse;
+import org.allright.serveruser.user.dto.AdminUserSearchRequest;
 import org.allright.serveruser.user.dto.CreateUserRequest;
 import org.allright.serveruser.user.dto.CreateUserResponse;
+import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
@@ -13,6 +16,11 @@ import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.user.domain.TenancyType;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.repository.UserSpecs;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +30,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -38,6 +47,9 @@ public class AdminUserService {
     //      Random 클래스도 존재하나, Random은 몇 개의 결과를 보면 다음 값을 계산할 수가 있으므로
     //      보안에는 적합하지 않다.
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static final Set<String> SORTABLE_FIELDS =
+            Set.of("employeeNumber", "name", "role", "status", "createdAt", "lastLoginAt");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -91,6 +103,34 @@ public class AdminUserService {
         return CreateUserResponse.of(user, temporaryPassword);
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<AdminUserSummaryResponse> getUsers(
+            AdminUserSearchRequest searchRequest,
+            Pageable pageable
+    ) {
+        validateSort(pageable.getSort());
+
+        // 매번 검색할 때마다 같은 우선순위에 대해 결과가 달라질 수 있다.
+        // 때문에 사번을 추가적으로 덧붙여 순서를 지정한다.
+        Sort sort = pageable.getSort();
+        if (sort.getOrderFor("employeeNumber") == null) {
+            sort = sort.and(Sort.by("employeeNumber"));
+        }
+
+        // 사번이 추가로 등록된 새 정렬을 만든다.
+        Pageable stablePageable = PageRequest.of(
+                pageable.getPageNumber(),   // 클라이언트가 요청한 페이지 번호
+                pageable.getPageSize(),     // 클라이언트가 요청한 페이지 크기
+                sort                        // 사번이 덧붙여진 새 정렬
+        );
+
+        Page<AdminUserSummaryResponse> users = userRepository
+                .findAll(UserSpecs.search(searchRequest), stablePageable)
+                .map(AdminUserSummaryResponse::from);
+
+        return PageResponse.from(users);
+    }
+
     private void validateTenancy(CreateUserRequest req, TenancyType tenancyType) {
 
         // tenancyType은 HQ인데 tenancyCode는 HQ가 아닌 경우
@@ -122,5 +162,17 @@ public class AdminUserService {
         }
 
         return sb.toString();
+    }
+
+    private void validateSort(Sort sort) {
+        for (Sort.Order order : sort) {
+            if (!SORTABLE_FIELDS.contains(order.getProperty())) {
+                throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, List.of(
+                        new ErrorResponse.FieldViolation(
+                                "sort", "정렬할 수 없는 항목입니다: " + order.getProperty()
+                        )
+                ));
+            }
+        }
     }
 }
