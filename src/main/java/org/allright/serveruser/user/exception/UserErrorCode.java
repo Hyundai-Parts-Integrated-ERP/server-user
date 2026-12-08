@@ -29,7 +29,9 @@ public enum UserErrorCode implements ErrorCode {
     ROLE_TENANCY_MISMATCH(
             HttpStatus.BAD_REQUEST, "ROLE_TENANCY_MISMATCH", "역할과 소속이 일치하지 않습니다."),
     ADMIN_NOT_MODIFIABLE(
-            HttpStatus.FORBIDDEN, "ADMIN_NOT_MODIFIABLE", "관리자 계정은 수정할 수 없습니다.")
+            HttpStatus.FORBIDDEN, "ADMIN_NOT_MODIFIABLE", "관리자 계정은 수정할 수 없습니다."),
+    SUSPENDED_USER_PASSWORD_RESET(
+            HttpStatus.CONFLICT, "SUSPENDED_USER_PASSWORD_RESET", "정지된 사용자는 비밀번호를 재발급할 수 없습니다. 먼저 정지를 해제해 주세요.")
 
     ;
 

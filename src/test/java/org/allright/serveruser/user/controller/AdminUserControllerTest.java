@@ -644,4 +644,68 @@ class AdminUserControllerTest {
                     .andExpect(jsonPath("$.code").value("ADMIN_NOT_MODIFIABLE"));
         }
     }
+
+    @Nested
+    @DisplayName("POST /admin/users/{employeeNumber}/reset-password")
+    class ResetUserPassword {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final String RESET_URL = URL + "/" + EMPLOYEE_NUMBER + "/reset-password";
+
+        @Test
+        @DisplayName("성공: 재발급하면 임시 비밀번호로 200 응답")
+        void 재발급_성공() throws Exception {
+            given(adminUserService.resetUserPassword(EMPLOYEE_NUMBER))
+                    .willReturn(AdminResetUserPasswordResponse.from("Kp7mXa3Q"));
+
+            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.temporaryPassword").value("Kp7mXa3Q"));
+
+            verify(adminUserService).resetUserPassword(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
+        void ADMIN이_아닌_경우() throws Exception {
+            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "HQ_MANAGER"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 대상이 ADMIN 계정이면 403 ADMIN_NOT_MODIFIABLE")
+        void ADMIN_계정() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.ADMIN_NOT_MODIFIABLE))
+                    .given(adminUserService).resetUserPassword("ADMIN");
+
+            mockMvc.perform(post(URL + "/ADMIN/reset-password").header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ADMIN_NOT_MODIFIABLE"));
+        }
+
+        @Test
+        @DisplayName("실패: 정지된 사용자면 409 SUSPENDED_USER_PASSWORD_RESET")
+        void 정지된_사용자() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.SUSPENDED_USER_PASSWORD_RESET))
+                    .given(adminUserService).resetUserPassword(EMPLOYEE_NUMBER);
+
+            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("SUSPENDED_USER_PASSWORD_RESET"));
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 404 USER_NOT_FOUND")
+        void 사용자가_없는_경우() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND))
+                    .given(adminUserService).resetUserPassword(EMPLOYEE_NUMBER);
+
+            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "ADMIN"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        }
+    }
 }

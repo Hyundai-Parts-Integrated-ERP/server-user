@@ -97,6 +97,7 @@ public class User {
         return status == UserStatus.PENDING;
     }
 
+    // 사용자 본인이 변경
     public void changePassword(String encodedPassword, OffsetDateTime at) {
         this.password = encodedPassword;
         this.passwordChangedAt = at;
@@ -108,9 +109,11 @@ public class User {
         this.updatedAt = at;
     }
 
+    // 관리자가 변경
     public void resetPassword(String encodedTemporaryPassword, OffsetDateTime at) {
         this.password = encodedTemporaryPassword;
         this.status = UserStatus.PENDING;
+        this.passwordChangedAt = null;
         this.updatedAt = at;
     }
 
