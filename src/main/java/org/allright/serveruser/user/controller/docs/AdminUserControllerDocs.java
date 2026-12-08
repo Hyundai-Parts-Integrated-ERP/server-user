@@ -10,11 +10,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.allright.serveruser.global.dto.PageResponse;
-import org.allright.serveruser.user.dto.AdminUserSearchRequest;
-import org.allright.serveruser.user.dto.CreateUserRequest;
-import org.allright.serveruser.user.dto.CreateUserResponse;
+import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.global.exception.ErrorResponse;
-import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
@@ -210,4 +207,72 @@ public interface AdminUserControllerDocs {
             String role,
             @ParameterObject AdminUserSearchRequest searchRequest,
             @ParameterObject Pageable pageable);
+
+    @Operation(summary = "사용자 상세 조회",
+            description = """
+                어드민이 사번으로 사용자 한 명의 상세 정보를 조회함
+                - `ADMIN` 역할만 호출할 수 있음
+                - 사용자 정보 수정 화면의 초기값으로도 사용함
+                - 로그인·비밀번호 변경 이력이 없으면 `lastLoginAt`, `passwordChangedAt`은 `null`
+                - 액세스 토큰 검증은 Gateway에서 처리하며, 역할은 Gateway가 `X-User-Role` 헤더로 전달함
+                """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = AdminUserDetailResponse.class),
+                            examples = @ExampleObject(name = "OK", value = """
+                                {
+                                    "employeeNumber": "BR001",
+                                    "name": "김지점",
+                                    "email": "br001@hyundaiparts.com",
+                                    "role": "BRANCH_MANAGER",
+                                    "tenancyType": "BRANCH",
+                                    "tenancyCode": "WH-BR-001",
+                                    "tenancyName": "서울 강남지점",
+                                    "position": "지점장",
+                                    "workContext": "DESK",
+                                    "status": "ACTIVE",
+                                    "lastLoginAt": "2026-12-04T09:12:30+09:00",
+                                    "passwordChangedAt": "2026-01-02T10:00:00+09:00",
+                                    "createdAt": "2026-01-01T00:00:00+09:00",
+                                    "updatedAt": "2026-01-02T10:00:00+09:00"
+                                }
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `FORBIDDEN`: 요청자가 `ADMIN`이 아닌 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "FORBIDDEN", value = """
+                                {
+                                    "code": "FORBIDDEN",
+                                    "message": "접근 권한이 없습니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "- `USER_NOT_FOUND`: 해당 사번의 사용자가 없는 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "USER_NOT_FOUND", value = """
+                                {
+                                    "code": "USER_NOT_FOUND",
+                                    "message": "사용자를 찾을 수 없습니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """)))
+    })
+    AdminUserDetailResponse getUser(
+            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
+            String role,
+            @Parameter(in = ParameterIn.PATH, description = "조회할 사용자의 사번", example = "BR001")
+            String employeeNumber);
 }

@@ -3,10 +3,7 @@ package org.allright.serveruser.user.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.global.dto.PageResponse;
-import org.allright.serveruser.user.dto.AdminUserSearchRequest;
-import org.allright.serveruser.user.dto.CreateUserRequest;
-import org.allright.serveruser.user.dto.CreateUserResponse;
-import org.allright.serveruser.user.dto.AdminUserSummaryResponse;
+import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.global.exception.CommonErrorCode;
@@ -129,6 +126,14 @@ public class AdminUserService {
                 .map(AdminUserSummaryResponse::from);
 
         return PageResponse.from(users);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminUserDetailResponse getUser(String employeeNumber) {
+        User user = userRepository.findByEmployeeNumber(employeeNumber)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        return AdminUserDetailResponse.from(user);
     }
 
     private void validateTenancy(CreateUserRequest req, TenancyType tenancyType) {

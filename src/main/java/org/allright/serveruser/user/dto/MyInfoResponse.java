@@ -1,10 +1,7 @@
 package org.allright.serveruser.user.dto;
 
 import lombok.Builder;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.domain.*;
 
 import java.time.OffsetDateTime;
 
@@ -18,6 +15,7 @@ public record MyInfoResponse(
         String tenancyCode,
         String tenancyName,
         String position,
+        WorkContext workContext,
         UserStatus status,
         OffsetDateTime createdAt,
         OffsetDateTime lastLoginAt,
@@ -33,6 +31,7 @@ public record MyInfoResponse(
                 .tenancyCode(user.getTenancyCode())
                 .tenancyName(user.getTenancyName())
                 .position(user.getPosition())
+                .workContext(user.getWorkContext())
                 .status(user.getStatus())
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
