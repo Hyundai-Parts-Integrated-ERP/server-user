@@ -21,6 +21,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +38,11 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AdminUserServiceTest {
 
+    // 테스트 시각 고정: 2026-12-04 18:00 (KST)
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-04T09:00:00Z"),
+            ZoneId.of("Asia/Seoul"));
+    private static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
+
     @Mock
     private UserRepository userRepository;
 
@@ -40,7 +51,7 @@ class AdminUserServiceTest {
 
     @BeforeEach
     void setUp() {
-        adminUserService = new AdminUserService(userRepository, passwordEncoder);
+        adminUserService = new AdminUserService(userRepository, passwordEncoder, CLOCK);
     }
 
     // 정상 케이스
@@ -80,6 +91,8 @@ class AdminUserServiceTest {
             assertThat(saved.getTenancyType()).isEqualTo(TenancyType.BRANCH);
             assertThat(saved.getTenancyName()).isEqualTo("서울 강남지점");
             assertThat(saved.getStatus()).isEqualTo(UserStatus.PENDING);
+            assertThat(saved.getCreatedAt()).isEqualTo(NOW);
+            assertThat(saved.getUpdatedAt()).isEqualTo(NOW);
             assertThat(response.temporaryPassword()).hasSize(8);
             assertThat(saved.getPassword()).isNotEqualTo(response.temporaryPassword());
             assertThat(passwordEncoder.matches(response.temporaryPassword(), saved.getPassword()))

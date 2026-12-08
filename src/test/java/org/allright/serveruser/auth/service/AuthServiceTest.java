@@ -21,6 +21,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +52,11 @@ class AuthServiceTest {
             "YW5vdGhlci1zZWNyZXQta2V5LWZvci1mb3JnZWQtdG9rZW4tdGVzdC0wMTIzNDU2Nzg5";
     private static final String RAW_PASSWORD = "pass1234";
 
+    // 테스트 시각 고정: 2026-12-04 18:00 (KST)
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-04T09:00:00Z"),
+            ZoneId.of("Asia/Seoul"));
+    private static final OffsetDateTime NOW = OffsetDateTime.now(CLOCK);
+
     @Mock
     private UserRepository userRepository;
 
@@ -63,7 +72,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(
-                userRepository, refreshTokenRepository, passwordEncoder, jwtProvider);
+                userRepository, refreshTokenRepository, passwordEncoder, jwtProvider, CLOCK);
     }
 
     /** 테스트용 사용자 생성 */
@@ -79,6 +88,7 @@ class AuthServiceTest {
                 .position("부장")
                 .workContext(WorkContext.DESK)
                 .status(status)
+                .createdAt(NOW)
                 .build();
     }
 
@@ -121,7 +131,7 @@ class AuthServiceTest {
                     .save("HQ001", ClientType.WEB, tokens.refreshToken(), 604_800L);
 
             // 마지막 로그인 시각 갱신
-            assertThat(user.getLastLoginAt()).isNotNull();
+            assertThat(user.getLastLoginAt()).isEqualTo(NOW);
         }
 
         @Test

@@ -19,8 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -43,6 +45,8 @@ public class UserSeedRunner implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final ResourceLoader resourceLoader;
 
+    private final Clock clock;
+
     @Override
     @Transactional
     public void run(String... args) throws Exception {
@@ -63,7 +67,9 @@ public class UserSeedRunner implements CommandLineRunner {
                 TenancyType type = TenancyType.valueOf(row[4]);
                 String code = row[5];
                 UserStatus status = UserStatus.valueOf(row[6]);
-                LocalDateTime createdAt = LocalDate.parse(row[7]).atStartOfDay();
+                OffsetDateTime createdAt = LocalDate.parse(row[7])
+                        .atStartOfDay(clock.getZone())
+                        .toOffsetDateTime();
 
                 String tenancyName = type == TenancyType.HQ ? "HQ" : BRANCH_NAMES.get(code);
                 if (tenancyName == null) {

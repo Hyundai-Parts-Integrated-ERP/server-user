@@ -20,7 +20,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,8 +44,8 @@ class UserControllerTest {
     private static final String CURRENT_PASSWORD = "currentPassword1234";
     private static final String NEW_PASSWORD = "newPassword1234";
 
-    private static final LocalDateTime CREATED_AT = LocalDateTime
-            .of(2026, 1, 1, 9, 30, 15);
+    private static final OffsetDateTime CREATED_AT = OffsetDateTime
+            .of(2026, 1, 1, 9, 30, 15, 0, ZoneOffset.ofHours(9));
 
     @Autowired
     private MockMvc mockMvc;
@@ -196,7 +197,7 @@ class UserControllerTest {
                     .andExpect(jsonPath("$.tenancyName").value("본사"))
                     .andExpect(jsonPath("$.position").value("대리"))
                     .andExpect(jsonPath("$.status").value("ACTIVE"))
-                    .andExpect(jsonPath("$.createdAt").value("2026-01-01T09:30:15"));
+                    .andExpect(jsonPath("$.createdAt").value("2026-01-01T09:30:15+09:00"));
         }
 
         @Test

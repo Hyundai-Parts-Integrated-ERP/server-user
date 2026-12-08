@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Slf4j
@@ -39,6 +41,7 @@ public class AdminUserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
 
     @Transactional
     public CreateUserResponse createUser(CreateUserRequest req) {
@@ -78,6 +81,7 @@ public class AdminUserService {
                 .position(req.position())
                 .workContext(req.workContext())
                 .status(UserStatus.PENDING)
+                .createdAt(OffsetDateTime.now(clock))
                 .build()
                 ;
 
