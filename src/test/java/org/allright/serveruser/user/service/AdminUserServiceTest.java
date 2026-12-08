@@ -358,4 +358,175 @@ class AdminUserServiceTest {
                     .isEqualTo(UserErrorCode.USER_NOT_FOUND);
         }
     }
+
+    @Nested
+    @DisplayName("updateUser")
+    class UpdateUser {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final OffsetDateTime CREATED_AT = NOW.minusMonths(3);
+
+        // 수정 전 사용자: 서울 강남지점 직원
+        private User branchStaff() {
+            return User.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .name("김지점")
+                    .email("br001@hyundaiparts.com")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-001")
+                    .tenancyName("서울 강남지점")
+                    .role(Role.BRANCH_STAFF)
+                    .position("주임")
+                    .workContext(WorkContext.DESK)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(CREATED_AT)
+                    .build();
+        }
+
+        private AdminUserUpdateRequest request(String email, Role role, String tenancyCode, String tenancyName) {
+            return new AdminUserUpdateRequest(
+                    "김지점", email, role, "점장", tenancyCode, tenancyName, WorkContext.MOBILE);
+        }
+
+        @Test
+        @DisplayName("성공: 다른 지점의 점장으로 바꾸면 역할·소속·근무 환경·수정 시각이 바뀐다")
+        void 지점_이동_성공() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+            given(userRepository.existsByEmail("new@hyundaiparts.com")).willReturn(false);
+
+            AdminUserDetailResponse response = adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("  NEW@HyundaiParts.com ", Role.BRANCH_MANAGER, "WH-BR-002", " 서울 서초지점 "));
+
+            assertThat(user.getEmail()).isEqualTo("new@hyundaiparts.com");          // 공백 제거 + 소문자
+            assertThat(user.getRole()).isEqualTo(Role.BRANCH_MANAGER);
+            assertThat(user.getTenancyType()).isEqualTo(TenancyType.BRANCH);
+            assertThat(user.getTenancyCode()).isEqualTo("WH-BR-002");
+            assertThat(user.getTenancyName()).isEqualTo("서울 서초지점");            // 공백 제거
+            assertThat(user.getPosition()).isEqualTo("점장");
+            assertThat(user.getWorkContext()).isEqualTo(WorkContext.MOBILE);
+            assertThat(user.getCreatedAt()).isEqualTo(CREATED_AT);                  // 생성 시각은 그대로
+            assertThat(user.getUpdatedAt()).isEqualTo(NOW);
+            assertThat(response.tenancyCode()).isEqualTo("WH-BR-002");
+        }
+
+        @Test
+        @DisplayName("성공: 본사 역할로 바꾸면 tenancyType은 HQ, tenancyName은 보낸 값과 상관없이 HQ로 저장된다")
+        void 본사_이동_성공() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.HQ_STAFF, "HQ", "본사"));
+
+            assertThat(user.getRole()).isEqualTo(Role.HQ_STAFF);
+            assertThat(user.getTenancyType()).isEqualTo(TenancyType.HQ);
+            assertThat(user.getTenancyCode()).isEqualTo("HQ");
+            assertThat(user.getTenancyName()).isEqualTo("HQ");
+        }
+
+        @Test
+        @DisplayName("성공: 이메일을 그대로 보내면(대소문자·공백만 달라도) 중복 검사를 하지 않는다")
+        void 이메일_유지() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+
+            adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request(" BR001@HyundaiParts.com", Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점"));
+
+            verify(userRepository, never()).existsByEmail(any());
+            assertThat(user.getEmail()).isEqualTo("br001@hyundaiparts.com");
+        }
+
+        @Test
+        @DisplayName("실패: 다른 사용자가 쓰는 이메일이면 DUPLICATE_EMAIL, 정보는 바뀌지 않는다")
+        void 이메일_중복() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+            given(userRepository.existsByEmail("hq001@hyundaiparts.com")).willReturn(true);
+
+            assertThatThrownBy(() -> adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("hq001@hyundaiparts.com", Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.DUPLICATE_EMAIL);
+
+            assertThat(user.getEmail()).isEqualTo("br001@hyundaiparts.com");
+            assertThat(user.getUpdatedAt()).isEqualTo(CREATED_AT);
+        }
+
+        @Test
+        @DisplayName("실패: ADMIN 역할로 바꾸려 하면 FORBIDDEN, 사용자를 조회하지 않는다")
+        void ADMIN_역할로_변경() {
+            assertThatThrownBy(() -> adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.ADMIN, "HQ", "HQ")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(CommonErrorCode.FORBIDDEN);
+
+            verify(userRepository, never()).findByEmployeeNumber(any());
+        }
+
+        @Test
+        @DisplayName("실패: 수정 대상이 ADMIN 계정이면 ADMIN_NOT_MODIFIABLE")
+        void ADMIN_계정_수정() {
+            User admin = User.builder()
+                    .employeeNumber("ADMIN")
+                    .name("관리자")
+                    .encodedPassword("encoded")
+                    .tenancyType(TenancyType.HQ)
+                    .tenancyCode("HQ")
+                    .tenancyName("HQ")
+                    .role(Role.ADMIN)
+                    .status(UserStatus.ACTIVE)
+                    .createdAt(CREATED_AT)
+                    .build();
+            given(userRepository.findByEmployeeNumber("ADMIN")).willReturn(Optional.of(admin));
+
+            assertThatThrownBy(() -> adminUserService.updateUser("ADMIN",
+                    request("admin@hyundaiparts.com", Role.HQ_STAFF, "HQ", "HQ")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.ADMIN_NOT_MODIFIABLE);
+
+            assertThat(admin.getRole()).isEqualTo(Role.ADMIN);
+        }
+
+        @Test
+        @DisplayName("실패: 지점 역할에 HQ 코드를 주면 ROLE_TENANCY_MISMATCH")
+        void 지점_역할에_HQ_코드() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(branchStaff()));
+
+            assertThatThrownBy(() -> adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.BRANCH_STAFF, "HQ", "HQ")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.ROLE_TENANCY_MISMATCH);
+        }
+
+        @Test
+        @DisplayName("실패: 본사 역할에 창고 코드(WH-HQ-001)를 주면 ROLE_TENANCY_MISMATCH")
+        void 본사_역할에_창고_코드() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(branchStaff()));
+
+            assertThatThrownBy(() -> adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.HQ_STAFF, "WH-HQ-001", "서울 창고")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.ROLE_TENANCY_MISMATCH);
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 USER_NOT_FOUND")
+        void 사용자가_없는_경우() {
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND);
+        }
+    }
 }
