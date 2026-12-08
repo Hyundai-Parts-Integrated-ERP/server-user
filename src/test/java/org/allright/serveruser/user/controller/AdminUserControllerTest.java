@@ -30,12 +30,12 @@ import java.util.List;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -53,7 +53,8 @@ class AdminUserControllerTest {
                 "email": "br010@hyundaiparts.com",
                 "role": "BRANCH_STAFF",
                 "tenancyCode": "WH-BR-001",
-                "tenancyName": "서울 강남지점"
+                "tenancyName": "서울 강남지점",
+                "workContext": "DESK"
             }
             """;
 
@@ -132,7 +133,8 @@ class AdminUserControllerTest {
                     "email": "br010@hyundaiparts.com",
                     "role": "BRANCH_STAFF",
                     "tenancyCode": "WH-BR-001",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -157,7 +159,8 @@ class AdminUserControllerTest {
                     "email": "not-email",
                     "role": "BRANCH_STAFF",
                     "tenancyCode": "WH-BR-001",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -179,7 +182,8 @@ class AdminUserControllerTest {
                     "name": "김지점",
                     "email": "br010@hyundaiparts.com",
                     "tenancyCode": "WH-BR-001",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -216,7 +220,8 @@ class AdminUserControllerTest {
                     "email": "br010@hyundaiparts.com",
                     "role": "BRANCH_STAFF",
                     "tenancyCode": "HQ",
-                    "tenancyName": "서울 강남지점"
+                    "tenancyName": "서울 강남지점",
+                    "workContext": "DESK"
                 }
                 """;
 
@@ -405,6 +410,143 @@ class AdminUserControllerTest {
             mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "ADMIN"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        }
+    }
+
+    @Nested
+    @DisplayName("PATCH /admin/users/{employeeNumber}")
+    class UpdateUser {
+
+        private static final String EMPLOYEE_NUMBER = "BR001";
+        private static final String UPDATE_URL = URL + "/" + EMPLOYEE_NUMBER;
+
+        private static final String UPDATE_BODY = """
+            {
+                "name": "김지점",
+                "email": "br001@hyundaiparts.com",
+                "role": "BRANCH_MANAGER",
+                "position": "점장",
+                "tenancyCode": "WH-BR-002",
+                "tenancyName": "서울 서초지점",
+                "workContext": "DESK"
+            }
+            """;
+
+        private AdminUserDetailResponse updated() {
+            return AdminUserDetailResponse.builder()
+                    .employeeNumber(EMPLOYEE_NUMBER)
+                    .name("김지점")
+                    .email("br001@hyundaiparts.com")
+                    .role(Role.BRANCH_MANAGER)
+                    .tenancyType(TenancyType.BRANCH)
+                    .tenancyCode("WH-BR-002")
+                    .tenancyName("서울 서초지점")
+                    .position("점장")
+                    .workContext(WorkContext.DESK)
+                    .status(UserStatus.ACTIVE)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("성공: 수정된 사용자 상세 정보로 200 응답")
+        void 수정_성공() throws Exception {
+            given(adminUserService.updateUser(eq(EMPLOYEE_NUMBER), any(AdminUserUpdateRequest.class)))
+                    .willReturn(updated());
+
+            mockMvc.perform(patch(UPDATE_URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(UPDATE_BODY))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.employeeNumber").value(EMPLOYEE_NUMBER))
+                    .andExpect(jsonPath("$.role").value("BRANCH_MANAGER"))
+                    .andExpect(jsonPath("$.tenancyCode").value("WH-BR-002"))
+                    .andExpect(jsonPath("$.tenancyName").value("서울 서초지점"));
+
+            ArgumentCaptor<AdminUserUpdateRequest> captor =
+                    ArgumentCaptor.forClass(AdminUserUpdateRequest.class);
+            verify(adminUserService).updateUser(eq(EMPLOYEE_NUMBER), captor.capture());
+            assertThat(captor.getValue().role()).isEqualTo(Role.BRANCH_MANAGER);
+            assertThat(captor.getValue().tenancyCode()).isEqualTo("WH-BR-002");
+            assertThat(captor.getValue().workContext()).isEqualTo(WorkContext.DESK);
+        }
+
+        @Test
+        @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
+        void ADMIN이_아닌_경우() throws Exception {
+            mockMvc.perform(patch(UPDATE_URL)
+                            .header(AuthHeaders.ROLE, "HQ_MANAGER")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(UPDATE_BODY))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 소속 이름이 없으면 400 VALIDATION_ERROR")
+        void 소속_이름_누락() throws Exception {
+            String body = """
+                {
+                    "name": "김지점",
+                    "email": "br001@hyundaiparts.com",
+                    "role": "BRANCH_MANAGER",
+                    "tenancyCode": "WH-BR-002"
+                }
+                """;
+
+            mockMvc.perform(patch(UPDATE_URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(adminUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 수정 대상이 ADMIN 계정이면 403 ADMIN_NOT_MODIFIABLE")
+        void ADMIN_계정_수정() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.ADMIN_NOT_MODIFIABLE))
+                    .given(adminUserService).updateUser(eq("ADMIN"), any(AdminUserUpdateRequest.class));
+
+            mockMvc.perform(patch(URL + "/ADMIN")
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(UPDATE_BODY))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ADMIN_NOT_MODIFIABLE"));
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 404 USER_NOT_FOUND")
+        void 사용자가_없는_경우() throws Exception {
+            willThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND))
+                    .given(adminUserService).updateUser(eq(EMPLOYEE_NUMBER), any(AdminUserUpdateRequest.class));
+
+            mockMvc.perform(patch(UPDATE_URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(UPDATE_BODY))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        }
+
+        @Test
+        @DisplayName("실패: 근무 환경이 없으면 400 - VALIDATION_ERROR")
+        void 근무환경이_없으면_에러() throws Exception {
+            String body = VALID_BODY.replace(",\n    \"workContext\": \"DESK\"", "");
+
+            mockMvc.perform(post(URL)
+                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("workContext"));
+
+            verifyNoInteractions(adminUserService);
         }
     }
 }

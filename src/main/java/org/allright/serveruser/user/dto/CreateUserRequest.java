@@ -12,7 +12,7 @@ public record CreateUserRequest(
         @NotBlank @Email @Size(max = 50) String email,
         @NotNull Role role,
         @NotBlank @Size(max = 30) String tenancyCode,       // TenancyType은 role로 결정한다.
-        @Size(max = 50) String tenancyName,
+        @NotBlank @Size(max = 50) String tenancyName,
         @Size(max = 20) String position,
-        WorkContext workContext
+        @NotNull WorkContext workContext
 ) { }

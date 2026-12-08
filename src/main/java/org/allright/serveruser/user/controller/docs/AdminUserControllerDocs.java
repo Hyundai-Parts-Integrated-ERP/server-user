@@ -207,7 +207,7 @@ public interface AdminUserControllerDocs {
             String role,
             @ParameterObject AdminUserSearchRequest searchRequest,
             @ParameterObject Pageable pageable);
-
+    
     @Operation(summary = "사용자 상세 조회",
             description = """
                 어드민이 사번으로 사용자 한 명의 상세 정보를 조회함
@@ -275,4 +275,116 @@ public interface AdminUserControllerDocs {
             String role,
             @Parameter(in = ParameterIn.PATH, description = "조회할 사용자의 사번", example = "BR001")
             String employeeNumber);
+
+    @Operation(summary = "사용자 정보 수정",
+            description = """
+                어드민이 사용자의 기본 정보와 역할·소속을 수정함
+                - `ADMIN` 역할만 호출할 수 있음
+                - 모든 항목을 함께 보내며, 보낸 값으로 전체를 교체함 (`position`, `workContext`는 비우면 `null`로 저장)
+                - 수정할 수 없는 항목: 사번, 상태, 비밀번호 (상태·비밀번호는 별도 API)
+                - `ADMIN` 계정은 수정할 수 없고, 다른 사용자를 `ADMIN` 역할로 바꿀 수도 없음
+                - 소속 유형(`tenancyType`)은 `role`로 결정되므로 요청에 보내지 않음
+                  - 본사 역할(`HQ_MANAGER`, `HQ_STAFF`): `tenancyCode`는 `HQ`여야 하며, `tenancyName`은 무시되고 `HQ`로 저장됨
+                  - 지점 역할(`BRANCH_MANAGER`, `BRANCH_STAFF`): `tenancyCode`는 지점 코드(`HQ` 불가)
+                - `tenancyCode`와 `tenancyName`은 창고 목록에서 선택한 지점의 코드와 이름을 함께 보내야 함 (서버는 둘이 서로 맞는지 확인하지 않음)
+                - 이메일은 앞뒤 공백 제거 후 소문자로 저장하며, 다른 사용자가 쓰는 이메일이면 수정할 수 없음
+                - 액세스 토큰 검증은 Gateway에서 처리하며, 역할은 Gateway가 `X-User-Role` 헤더로 전달함
+                """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "수정 성공. 수정된 사용자의 상세 정보를 응답함",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = AdminUserDetailResponse.class))),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                        - `VALIDATION_ERROR`: 필수 값이 비어 있거나, 길이·이메일 형식이 맞지 않거나, JSON 형식이 잘못된 경우 (`role`·`workContext`에 없는 값을 보낸 경우 포함)
+                        - `ROLE_TENANCY_MISMATCH`: 본사 역할인데 `tenancyCode`가 `HQ`가 아니거나, 지점 역할인데 `tenancyCode`가 `HQ`인 경우
+                        """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                        {
+                                            "code": "VALIDATION_ERROR",
+                                            "message": "입력값을 확인해 주세요.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                            "errors": [
+                                                { "field": "tenancyName", "reason": "공백일 수 없습니다" }
+                                            ]
+                                        }
+                                        """),
+                                    @ExampleObject(name = "ROLE_TENANCY_MISMATCH", value = """
+                                        {
+                                            "code": "ROLE_TENANCY_MISMATCH",
+                                            "message": "역할과 소속이 일치하지 않습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = """
+                        - `FORBIDDEN`: 요청자가 `ADMIN`이 아니거나, 사용자를 `ADMIN` 역할로 바꾸려는 경우
+                        - `ADMIN_NOT_MODIFIABLE`: 수정 대상이 `ADMIN` 계정인 경우
+                        """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "FORBIDDEN", value = """
+                                        {
+                                            "code": "FORBIDDEN",
+                                            "message": "접근 권한이 없습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """),
+                                    @ExampleObject(name = "ADMIN_NOT_MODIFIABLE", value = """
+                                        {
+                                            "code": "ADMIN_NOT_MODIFIABLE",
+                                            "message": "관리자 계정은 수정할 수 없습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "- `USER_NOT_FOUND`: 해당 사번의 사용자가 없는 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "USER_NOT_FOUND", value = """
+                                {
+                                    "code": "USER_NOT_FOUND",
+                                    "message": "사용자를 찾을 수 없습니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "- `DUPLICATE_EMAIL`: 다른 사용자가 이미 쓰고 있는 이메일인 경우 (대소문자 구분 없음)",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "DUPLICATE_EMAIL", value = """
+                                {
+                                    "code": "DUPLICATE_EMAIL",
+                                    "message": "이미 존재하는 이메일입니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """)))
+    })
+    AdminUserDetailResponse updateUser(
+            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
+            String role,
+            @Parameter(in = ParameterIn.PATH, description = "수정할 사용자의 사번", example = "BR001")
+            String employeeNumber,
+            AdminUserUpdateRequest req);
 }
