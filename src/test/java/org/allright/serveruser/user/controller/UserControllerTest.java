@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
+import static org.allright.serveruser.support.GatewayHeaders.hqUser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -86,7 +87,7 @@ class UserControllerTest {
         void 비밀번호_변경_성공() throws Exception {
 
             mockMvc.perform(patch(PASSWORD_URL)
-                            .header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER)
+                            .with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(passwordBody(CURRENT_PASSWORD, NEW_PASSWORD)))
                     .andExpect(status().isNoContent());
@@ -103,7 +104,7 @@ class UserControllerTest {
                     .given(userService).changePassword(eq(EMPLOYEE_NUMBER), any());
 
             mockMvc.perform(patch(PASSWORD_URL)
-                            .header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER)
+                            .with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(passwordBody("wrong-password", NEW_PASSWORD)))
                     .andExpect(status().isBadRequest())
@@ -117,7 +118,7 @@ class UserControllerTest {
                     .given(userService).changePassword(eq(EMPLOYEE_NUMBER), any());
 
             mockMvc.perform(patch(PASSWORD_URL)
-                            .header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER)
+                            .with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(passwordBody(CURRENT_PASSWORD, CURRENT_PASSWORD)))
                     .andExpect(status().isBadRequest())
@@ -131,7 +132,7 @@ class UserControllerTest {
                     .given(userService).changePassword(eq(EMPLOYEE_NUMBER), any());
 
             mockMvc.perform(patch(PASSWORD_URL)
-                            .header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER)
+                            .with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(passwordBody(CURRENT_PASSWORD, NEW_PASSWORD)))
                     .andExpect(status().isNotFound())
@@ -142,7 +143,7 @@ class UserControllerTest {
         @DisplayName("실패: 새 비밀번호가 8자 미만이면 400 - VALIDATION_ERROR")
         void 새_비밀번호가_너무_짧은_경우() throws Exception {
             mockMvc.perform(patch(PASSWORD_URL)
-                            .header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER)
+                            .with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(passwordBody(CURRENT_PASSWORD, "short")))
                     .andExpect(status().isBadRequest())
@@ -156,7 +157,7 @@ class UserControllerTest {
         @DisplayName("실패: 현재 비밀번호가 비어 있으면 400 - VALIDATION_ERROR")
         void 현재_비밀번호가_비어있는_경우() throws Exception {
             mockMvc.perform(patch(PASSWORD_URL)
-                    .header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER)
+                    .with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(passwordBody("", NEW_PASSWORD)))
                     .andExpect(status().isBadRequest())
@@ -168,12 +169,12 @@ class UserControllerTest {
         }
 
         @Test
-        @DisplayName("실패: 사번 헤더가 없으면 400")
+        @DisplayName("실패: Gateway 인증 헤더가 없으면 401")
         void 헤더가_없는_경우() throws Exception {
             mockMvc.perform(patch(PASSWORD_URL)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(passwordBody(CURRENT_PASSWORD, NEW_PASSWORD)))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isUnauthorized());
 
             verifyNoInteractions(userService);
         }
@@ -191,7 +192,7 @@ class UserControllerTest {
             given(userService.getMyInfo(EMPLOYEE_NUMBER))
                     .willReturn(createMyInfo());
 
-            mockMvc.perform(get(ME_URL).header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER))
+            mockMvc.perform(get(ME_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.employeeNumber").value(EMPLOYEE_NUMBER))
                     .andExpect(jsonPath("$.name").value("홍길동"))
@@ -209,7 +210,7 @@ class UserControllerTest {
             given(userService.getMyInfo(EMPLOYEE_NUMBER))
                     .willReturn(createMyInfo());
 
-            mockMvc.perform(get(ME_URL).header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER))
+            mockMvc.perform(get(ME_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.password").doesNotExist());
         }
@@ -220,16 +221,16 @@ class UserControllerTest {
             given(userService.getMyInfo(EMPLOYEE_NUMBER))
                     .willThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND));
 
-            mockMvc.perform(get(ME_URL).header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER))
+            mockMvc.perform(get(ME_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         }
 
         @Test
-        @DisplayName("실패: 사번 헤더가 없으면 400 - 서비스 미호출")
+        @DisplayName("실패: Gateway 인증 헤더가 없으면 401 - 서비스 미호출")
         void 헤더가_없을_경우() throws Exception {
             mockMvc.perform(get(ME_URL))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isUnauthorized());
 
             verifyNoInteractions(userService);
         }
@@ -237,7 +238,7 @@ class UserControllerTest {
         @Test
         @DisplayName("실패: POST로 요청하면 405 - METHOD_NOT_ALLOWED")
         void 지원하지_않는_메서드() throws Exception {
-            mockMvc.perform(post(ME_URL).header(AuthHeaders.EMPLOYEE_NUMBER, EMPLOYEE_NUMBER))
+            mockMvc.perform(post(ME_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
                     .andExpect(status().isMethodNotAllowed())
                     .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
         }

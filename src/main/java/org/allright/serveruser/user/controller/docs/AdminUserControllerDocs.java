@@ -120,10 +120,7 @@ public interface AdminUserControllerDocs {
                                             """)
                             }))
     })
-    CreateUserResponse createUser(
-            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
-            String role,
-            CreateUserRequest req);
+    CreateUserResponse createUser(CreateUserRequest req);
 
     @Operation(summary = "사용자 목록 조회",
             description = """
@@ -203,8 +200,6 @@ public interface AdminUserControllerDocs {
                                 """)))
     })
     PageResponse<AdminUserSummaryResponse> getUsers(
-            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
-            String role,
             @ParameterObject AdminUserSearchRequest searchRequest,
             @ParameterObject Pageable pageable);
     
@@ -271,8 +266,6 @@ public interface AdminUserControllerDocs {
                                 """)))
     })
     AdminUserDetailResponse getUser(
-            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
-            String role,
             @Parameter(in = ParameterIn.PATH, description = "조회할 사용자의 사번", example = "BR001")
             String employeeNumber);
 
@@ -382,8 +375,6 @@ public interface AdminUserControllerDocs {
                                 """)))
     })
     AdminUserDetailResponse updateUser(
-            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
-            String role,
             @Parameter(in = ParameterIn.PATH, description = "수정할 사용자의 사번", example = "BR001")
             String employeeNumber,
             AdminUserUpdateRequest req);
@@ -467,8 +458,6 @@ public interface AdminUserControllerDocs {
                                 """)))
     })
     AdminUserDetailResponse changeUserActive(
-            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
-            String role,
             @Parameter(in = ParameterIn.PATH, description = "상태를 바꿀 사용자의 사번", example = "BR001")
             String employeeNumber,
             AdminChangeUserActiveRequest req);
@@ -553,8 +542,6 @@ public interface AdminUserControllerDocs {
                                 """)))
     })
     AdminResetUserPasswordResponse resetUserPassword(
-            @Parameter(in = ParameterIn.HEADER, description = "요청자 역할. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "ADMIN")
-            String role,
             @Parameter(in = ParameterIn.PATH, description = "비밀번호를 재발급할 사용자의 사번", example = "BR001")
             String employeeNumber);
 }

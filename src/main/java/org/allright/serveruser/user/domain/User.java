@@ -26,7 +26,7 @@ public class User {
     @Column(nullable = false, length = 10)
     private String name;
 
-    @Column(unique = true, length = 50)
+    @Column(nullable = false, unique = true, length = 50)
     private String email;
 
     @Column(nullable = false)
@@ -52,7 +52,7 @@ public class User {
     private String position;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 10)
+    @Column(nullable = false, length = 10)
     private WorkContext workContext;
 
     @Enumerated(EnumType.STRING)
