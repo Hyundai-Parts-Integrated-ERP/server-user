@@ -7,7 +7,7 @@ import org.allright.serveruser.user.domain.UserStatus;
 
 public record InternalUserSearchRequest(
         @NotNull Role role,
-        @Size(max = 30) String branchCode,
+        @Size(max = 30) String tenancyCode,
         UserStatus status
 ) {
     public UserStatus statusOrDefault() {
