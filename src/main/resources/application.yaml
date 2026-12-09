@@ -37,3 +37,6 @@ jwt:
 auth:
   cookie:
     secure: ${COOKIE_SECURE:true}   # HTTPS가 없는 dev 서버에서만 false 사용
+
+internal:
+  token: ${INTERNAL_TOKEN}
