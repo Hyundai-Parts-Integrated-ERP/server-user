@@ -27,11 +27,11 @@ public interface InternalUserControllerDocs {
                     Notification 서비스가 알림 수신자를 정하기 위해, 조건에 맞는 사용자 목록을 조회함
                     - 서비스 간 내부 호출 전용. Gateway를 거치지 않으며 외부에서는 호출할 수 없음
                     - `X-Internal-Token` 헤더의 공유 비밀값으로 인증하며, 없거나 틀리면 401
-                    - `role`은 필수, `branchCode`와 `status`는 선택
-                      - `branchCode`: 지점 코드(예: `WH-BR-001`). 보내면 해당 지점 사용자만 조회
+                    - `role`은 필수, `tenancyCode`와 `status`는 선택
+                      - `tenancyCode`: 지점 코드(예: `WH-BR-001`). 보내면 해당 지점 사용자만 조회
                       - `status`: 기본 `ACTIVE`
                     - 조건에 맞는 사용자가 없으면 빈 배열(`[]`)로 응답함
-                    - 응답의 `branchCode`는 본사 사용자면 `null`
+                    - 응답의 `tenancyCode`는 본사 사용자면 `null`
                     - 결과는 사번 오름차순이며 페이지네이션 없이 전체를 응답함
                     - `X-User-Id`, `X-Trace-Id`는 추적용으로 로그에만 남기며 처리 결과에는 영향 없음
                     """)
@@ -48,7 +48,7 @@ public interface InternalUserControllerDocs {
                                             "employeeNumber": "HQ001",
                                             "name": "김영희",
                                             "role": "HQ_MANAGER",
-                                            "branchCode": null,
+                                            "tenancyCode": "HQ",
                                             "status": "ACTIVE"
                                         }
                                     ]
@@ -56,7 +56,7 @@ public interface InternalUserControllerDocs {
 
             @ApiResponse(
                     responseCode = "400",
-                    description = "- `VALIDATION_ERROR`: `role`이 없거나, `role`·`status`에 없는 값을 보냈거나, `branchCode`가 30자를 넘는 경우",
+                    description = "- `VALIDATION_ERROR`: `role`이 없거나, `role`·`status`에 없는 값을 보냈거나, `tenancyCode`가 30자를 넘는 경우",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(implementation = ErrorResponse.class))),
