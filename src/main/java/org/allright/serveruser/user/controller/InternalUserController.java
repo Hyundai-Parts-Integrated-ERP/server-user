@@ -28,7 +28,7 @@ public class InternalUserController implements InternalUserControllerDocs {
             @Valid @ModelAttribute InternalUserSearchRequest req
     ) {
         log.info("내부 사용자 조회 traceId={} requester={} role={} tenancyCode={}",
-                traceId, requesterId, req.role(), req.branchCode());
+                traceId, requesterId, req.role(), req.tenancyCode());
         return internalUserService.getNotificationUsers(req);
     }
 

@@ -2,7 +2,6 @@ package org.allright.serveruser.user.dto;
 
 import lombok.Builder;
 import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 
@@ -11,7 +10,7 @@ public record InternalUserResponse(
         String employeeNumber,
         String name,
         Role role,
-        String branchCode,
+        String tenancyCode,
         UserStatus status
 ) {
     public static InternalUserResponse from(User user) {
@@ -19,7 +18,7 @@ public record InternalUserResponse(
                 .employeeNumber(user.getEmployeeNumber())
                 .name(user.getName())
                 .role(user.getRole())
-                .branchCode(user.getTenancyType() == TenancyType.HQ ? null : user.getTenancyCode())
+                .tenancyCode(user.getTenancyCode())
                 .status(user.getStatus())
                 .build();
     }

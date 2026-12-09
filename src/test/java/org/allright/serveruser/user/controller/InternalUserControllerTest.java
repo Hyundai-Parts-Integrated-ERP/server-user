@@ -109,7 +109,7 @@ class InternalUserControllerTest {
         }
 
         @Test
-        @DisplayName("성공: Notification이 보내는 파라미터(role, branchCode, status)가 그대로 서비스에 전달된다")
+        @DisplayName("성공: Notification이 보내는 파라미터(role, tenancyCode, status)가 그대로 서비스에 전달된다")
         void 파라미터_바인딩() throws Exception {
             given(internalUserService.getNotificationUsers(any())).willReturn(List.of());
 
@@ -118,14 +118,14 @@ class InternalUserControllerTest {
                             .header(AuthHeaders.TRACE_ID, "trace-123")
                             .param("role", "BRANCH_MANAGER")
                             .param("status", "ACTIVE")
-                            .param("branchCode", "WH-BR-001"))
+                            .param("tenancyCode", "WH-BR-001"))
                     .andExpect(status().isOk());
 
             ArgumentCaptor<InternalUserSearchRequest> captor =
                     ArgumentCaptor.forClass(InternalUserSearchRequest.class);
             verify(internalUserService).getNotificationUsers(captor.capture());
             assertThat(captor.getValue().role()).isEqualTo(Role.BRANCH_MANAGER);
-            assertThat(captor.getValue().branchCode()).isEqualTo("WH-BR-001");
+            assertThat(captor.getValue().tenancyCode()).isEqualTo("WH-BR-001");
             assertThat(captor.getValue().status()).isEqualTo(UserStatus.ACTIVE);
         }
 

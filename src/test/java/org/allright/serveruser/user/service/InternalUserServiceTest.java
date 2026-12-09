@@ -50,7 +50,7 @@ class InternalUserServiceTest {
     }
 
     @Test
-    @DisplayName("branchCode가 있으면 역할·지점·상태로 조회한다")
+    @DisplayName("tenancyCode가 있으면 역할·지점·상태로 조회한다")
     void 지점_조건_조회() {
         given(userRepository.findByRoleAndTenancyCodeAndStatusOrderByEmployeeNumber(
                 Role.BRANCH_MANAGER, "WH-BR-001", UserStatus.ACTIVE))
@@ -60,20 +60,20 @@ class InternalUserServiceTest {
                 new InternalUserSearchRequest(Role.BRANCH_MANAGER, "WH-BR-001", UserStatus.ACTIVE));
 
         assertThat(result).extracting(InternalUserResponse::employeeNumber).containsExactly("BR001");
-        assertThat(result.get(0).branchCode()).isEqualTo("WH-BR-001");
+        assertThat(result.get(0).tenancyCode()).isEqualTo("WH-BR-001");
         verify(userRepository, never()).findByRoleAndStatusOrderByEmployeeNumber(any(), any());
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
-    @DisplayName("branchCode가 없거나 공백이면 지점 조건 없이 역할·상태로 조회한다")
-    void 지점_조건_없음(String branchCode) {
+    @DisplayName("tenancyCode가 없거나 공백이면 지점 조건 없이 역할·상태로 조회한다")
+    void 지점_조건_없음(String tenancyCode) {
         given(userRepository.findByRoleAndStatusOrderByEmployeeNumber(Role.HQ_MANAGER, UserStatus.ACTIVE))
                 .willReturn(List.of(hqManager()));
 
         List<InternalUserResponse> result = internalUserService.getNotificationUsers(
-                new InternalUserSearchRequest(Role.HQ_MANAGER, branchCode, UserStatus.ACTIVE));
+                new InternalUserSearchRequest(Role.HQ_MANAGER, tenancyCode, UserStatus.ACTIVE));
 
         assertThat(result).extracting(InternalUserResponse::employeeNumber).containsExactly("HQ001");
         verify(userRepository, never())
@@ -93,15 +93,15 @@ class InternalUserServiceTest {
     }
 
     @Test
-    @DisplayName("본사 사용자는 응답의 branchCode가 null이다")
-    void 본사_branchCode_null() {
+    @DisplayName("본사 사용자는 응답의 tenancyCode가 HQ이다")
+    void 본사_tenancyCode_HQ() {
         given(userRepository.findByRoleAndStatusOrderByEmployeeNumber(Role.HQ_MANAGER, UserStatus.ACTIVE))
                 .willReturn(List.of(hqManager()));
 
         List<InternalUserResponse> result = internalUserService.getNotificationUsers(
                 new InternalUserSearchRequest(Role.HQ_MANAGER, null, null));
 
-        assertThat(result.get(0).branchCode()).isNull();
+        assertThat(result.get(0).tenancyCode()).isEqualTo("HQ");
     }
 
     @Test

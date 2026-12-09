@@ -21,10 +21,10 @@ public class InternalUserService {
     public List<InternalUserResponse> getNotificationUsers(InternalUserSearchRequest req) {
         UserStatus status = req.statusOrDefault();
 
-        // 요청으로 branchCode 존재 여부 확인
-        List<User> users = req.branchCode() != null && !req.branchCode().isBlank()
+        // 요청으로 tenancyCode 존재 여부 확인
+        List<User> users = req.tenancyCode() != null && !req.tenancyCode().isBlank()
                 ? userRepository.findByRoleAndTenancyCodeAndStatusOrderByEmployeeNumber(
-                        req.role(), req.branchCode(), status)
+                        req.role(), req.tenancyCode(), status)
                 : userRepository.findByRoleAndStatusOrderByEmployeeNumber(
                         req.role(), status
         );
