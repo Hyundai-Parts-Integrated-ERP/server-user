@@ -3,10 +3,7 @@ package org.allright.serveruser.user.seed;
 import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
-import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.user.repository.UserRepository;
@@ -71,6 +68,12 @@ public class UserSeedRunner implements CommandLineRunner {
                         .atStartOfDay(clock.getZone())
                         .toOffsetDateTime();
 
+                // 시드 사용자 이메일. CSV에 컬럼이 없어 사번으로 만든다 (예: hq001@hyundaiparts.com)
+                String email = employeeNumber.toLowerCase() + "@hyundaiparts.com";
+
+                // 시드 사용자의 근무 환경. CSV에 컬럼이 없어 여기서 정한다. 정비사(현장)만 MOBILE
+                WorkContext workContext = "정비사".equals(position) ? WorkContext.MOBILE : WorkContext.DESK;
+
                 String tenancyName = type == TenancyType.HQ ? "HQ" : BRANCH_NAMES.get(code);
                 if (tenancyName == null) {
                     throw new BusinessException(UserErrorCode.BRANCH_NAME_NOT_FOUND);
@@ -83,11 +86,13 @@ public class UserSeedRunner implements CommandLineRunner {
                         .employeeNumber(employeeNumber)
                         .name(name)
                         .encodedPassword(encoded)
+                        .email(email)
                         .tenancyType(type)
                         .tenancyCode(code)
                         .tenancyName(tenancyName)
                         .role(role)
                         .position(position)
+                        .workContext(workContext)
                         .status(status)
                         .createdAt(createdAt)
                         .build()

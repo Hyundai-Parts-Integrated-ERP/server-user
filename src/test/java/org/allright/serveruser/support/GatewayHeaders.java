@@ -18,16 +18,14 @@ public final class GatewayHeaders {
             request.addHeader(AuthHeaders.ROLE, role.name());
             request.addHeader(AuthHeaders.TENANCY_TYPE, role.getTenancyType().name());
             request.addHeader(AuthHeaders.TENANCY_CODE, tenancyCode);
-            if (workContext != null) {
-                request.addHeader(AuthHeaders.WORK_CONTEXT, workContext.name());
-            }
+            request.addHeader(AuthHeaders.WORK_CONTEXT, workContext.name());
             return request;
         };
 
     }
 
     public static RequestPostProcessor admin() {
-        return user("ADMIN", Role.ADMIN, "HQ", null);
+        return user("ADMIN", Role.ADMIN, "HQ", WorkContext.DESK);
     }
 
     public static RequestPostProcessor hqUser(String employeeNumber, Role role) {
