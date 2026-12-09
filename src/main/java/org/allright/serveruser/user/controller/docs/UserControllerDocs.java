@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.allright.serveruser.global.auth.AuthenticatedUser;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
 import org.allright.serveruser.user.dto.MyInfoResponse;
 import org.allright.serveruser.global.exception.ErrorResponse;
@@ -85,8 +86,7 @@ public interface UserControllerDocs {
                                     """)))
     })
     ResponseEntity<Void> changePassword(
-            @Parameter(in = ParameterIn.HEADER, description = "사번. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "HQ001")
-            String employeeNumber,
+            @Parameter(hidden = true) AuthenticatedUser user,
             ChangePasswordRequest req);
 
     @Operation(summary = "내 정보 조회",
@@ -117,7 +117,5 @@ public interface UserControllerDocs {
                                     }
                                     """)))
     })
-    MyInfoResponse getMyInfo(
-            @Parameter(in = ParameterIn.HEADER, description = "사번. Gateway가 액세스 토큰에서 꺼내 넣으며 프론트는 보내지 않음", example = "HQ001")
-            String employeeNumber);
+    MyInfoResponse getMyInfo(@Parameter(hidden = true) AuthenticatedUser user);
 }

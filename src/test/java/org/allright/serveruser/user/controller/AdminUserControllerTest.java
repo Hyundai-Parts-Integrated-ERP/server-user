@@ -28,6 +28,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.allright.serveruser.support.GatewayHeaders.admin;
+import static org.allright.serveruser.support.GatewayHeaders.hqUser;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,7 +89,7 @@ class AdminUserControllerTest {
                     .willReturn(createResponse("Kp7mXa3QvR9d"));
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(VALID_BODY))
                     .andExpect(status().isCreated())
@@ -102,7 +104,7 @@ class AdminUserControllerTest {
         @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
         void ADMIN이_아닌_경우() throws Exception {
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "HQ_MANAGER")
+                            .with(hqUser("HQ001", Role.HQ_MANAGER))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(VALID_BODY))
                     .andExpect(status().isForbidden())
@@ -112,13 +114,13 @@ class AdminUserControllerTest {
         }
 
         @Test
-        @DisplayName("실패: 역할 헤더가 없으면 400")
-        void 역할_헤더가_없는_경우() throws Exception {
+        @DisplayName("실패: Gateway 인증 헤더가 없으면 401 UNAUTHENTICATED")
+        void 인증_헤더가_없는_경우() throws Exception {
             mockMvc.perform(post(URL)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(VALID_BODY))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
             verifyNoInteractions(adminUserService);
         }
@@ -139,7 +141,7 @@ class AdminUserControllerTest {
                 """;
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -165,7 +167,7 @@ class AdminUserControllerTest {
                 """;
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -188,7 +190,7 @@ class AdminUserControllerTest {
                 """;
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -203,7 +205,7 @@ class AdminUserControllerTest {
                     .willThrow(new BusinessException(UserErrorCode.DUPLICATE_EMPLOYEE_NUMBER));
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(VALID_BODY))
                     .andExpect(status().isConflict())
@@ -229,7 +231,7 @@ class AdminUserControllerTest {
                     .willThrow(new BusinessException(UserErrorCode.ROLE_TENANCY_MISMATCH));
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -259,7 +261,7 @@ class AdminUserControllerTest {
         void 기본_조회() throws Exception {
             given(adminUserService.getUsers(any(), any())).willReturn(onePage());
 
-            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(get(URL).with(admin()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content[0].employeeNumber").value("BR001"))
                     .andExpect(jsonPath("$.totalElements").value(1))
@@ -282,7 +284,7 @@ class AdminUserControllerTest {
         void 검색_조건_바인딩() throws Exception {
             given(adminUserService.getUsers(any(), any())).willReturn(onePage());
 
-            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN")
+            mockMvc.perform(get(URL).with(admin())
                             .param("keyword", "김")
                             .param("role", "BRANCH_MANAGER")
                             .param("tenancyType", "BRANCH")
@@ -313,7 +315,7 @@ class AdminUserControllerTest {
         void 페이지_크기_상한() throws Exception {
             given(adminUserService.getUsers(any(), any())).willReturn(onePage());
 
-            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN").param("size", "500"))
+            mockMvc.perform(get(URL).with(admin()).param("size", "500"))
                     .andExpect(status().isOk());
 
             ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
@@ -324,7 +326,7 @@ class AdminUserControllerTest {
         @Test
         @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
         void ADMIN이_아닌_경우() throws Exception {
-            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "HQ_MANAGER"))
+            mockMvc.perform(get(URL).with(hqUser("HQ001", Role.HQ_MANAGER)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
@@ -334,7 +336,7 @@ class AdminUserControllerTest {
         @Test
         @DisplayName("실패: 없는 역할 값으로 필터하면 400 VALIDATION_ERROR")
         void 잘못된_enum_값() throws Exception {
-            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN").param("role", "WRONG"))
+            mockMvc.perform(get(URL).with(admin()).param("role", "WRONG"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
@@ -344,7 +346,7 @@ class AdminUserControllerTest {
         @Test
         @DisplayName("실패: 검색어가 50자를 넘으면 400 VALIDATION_ERROR")
         void 검색어_길이_초과() throws Exception {
-            mockMvc.perform(get(URL).header(AuthHeaders.ROLE, "ADMIN").param("keyword", "가".repeat(51)))
+            mockMvc.perform(get(URL).with(admin()).param("keyword", "가".repeat(51)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
@@ -379,7 +381,7 @@ class AdminUserControllerTest {
         void 상세_조회_성공() throws Exception {
             given(adminUserService.getUser(EMPLOYEE_NUMBER)).willReturn(detail());
 
-            mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(get(DETAIL_URL).with(admin()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.employeeNumber").value(EMPLOYEE_NUMBER))
                     .andExpect(jsonPath("$.email").value("br001@hyundaiparts.com"))
@@ -394,7 +396,7 @@ class AdminUserControllerTest {
         @Test
         @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
         void ADMIN이_아닌_경우() throws Exception {
-            mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "HQ_MANAGER"))
+            mockMvc.perform(get(DETAIL_URL).with(hqUser("HQ001", Role.HQ_MANAGER)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
@@ -407,7 +409,7 @@ class AdminUserControllerTest {
             willThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND))
                     .given(adminUserService).getUser(EMPLOYEE_NUMBER);
 
-            mockMvc.perform(get(DETAIL_URL).header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(get(DETAIL_URL).with(admin()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         }
@@ -454,7 +456,7 @@ class AdminUserControllerTest {
                     .willReturn(updated());
 
             mockMvc.perform(patch(UPDATE_URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(UPDATE_BODY))
                     .andExpect(status().isOk())
@@ -475,7 +477,7 @@ class AdminUserControllerTest {
         @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
         void ADMIN이_아닌_경우() throws Exception {
             mockMvc.perform(patch(UPDATE_URL)
-                            .header(AuthHeaders.ROLE, "HQ_MANAGER")
+                            .with(hqUser("HQ001", Role.HQ_MANAGER))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(UPDATE_BODY))
                     .andExpect(status().isForbidden())
@@ -497,7 +499,7 @@ class AdminUserControllerTest {
                 """;
 
             mockMvc.perform(patch(UPDATE_URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -513,7 +515,7 @@ class AdminUserControllerTest {
                     .given(adminUserService).updateUser(eq("ADMIN"), any(AdminUserUpdateRequest.class));
 
             mockMvc.perform(patch(URL + "/ADMIN")
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(UPDATE_BODY))
                     .andExpect(status().isForbidden())
@@ -527,7 +529,7 @@ class AdminUserControllerTest {
                     .given(adminUserService).updateUser(eq(EMPLOYEE_NUMBER), any(AdminUserUpdateRequest.class));
 
             mockMvc.perform(patch(UPDATE_URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(UPDATE_BODY))
                     .andExpect(status().isNotFound())
@@ -540,7 +542,7 @@ class AdminUserControllerTest {
             String body = VALID_BODY.replace(",\n    \"workContext\": \"DESK\"", "");
 
             mockMvc.perform(post(URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest())
@@ -578,7 +580,7 @@ class AdminUserControllerTest {
                     .willReturn(suspended());
 
             mockMvc.perform(patch(STATUS_URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body("SUSPENDED")))
                     .andExpect(status().isOk())
@@ -595,7 +597,7 @@ class AdminUserControllerTest {
         @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
         void ADMIN이_아닌_경우() throws Exception {
             mockMvc.perform(patch(STATUS_URL)
-                            .header(AuthHeaders.ROLE, "HQ_MANAGER")
+                            .with(hqUser("HQ001", Role.HQ_MANAGER))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body("SUSPENDED")))
                     .andExpect(status().isForbidden())
@@ -608,7 +610,7 @@ class AdminUserControllerTest {
         @DisplayName("실패: status가 없으면 400 VALIDATION_ERROR")
         void status_누락() throws Exception {
             mockMvc.perform(patch(STATUS_URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
@@ -621,7 +623,7 @@ class AdminUserControllerTest {
         @DisplayName("실패: 없는 status 값이면 400 VALIDATION_ERROR")
         void 잘못된_status() throws Exception {
             mockMvc.perform(patch(STATUS_URL)
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body("DELETED")))
                     .andExpect(status().isBadRequest())
@@ -637,7 +639,7 @@ class AdminUserControllerTest {
                     .given(adminUserService).changeUserActive(eq("ADMIN"), any(AdminChangeUserActiveRequest.class));
 
             mockMvc.perform(patch(URL + "/ADMIN/status")
-                            .header(AuthHeaders.ROLE, "ADMIN")
+                            .with(admin())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body("SUSPENDED")))
                     .andExpect(status().isForbidden())
@@ -658,7 +660,7 @@ class AdminUserControllerTest {
             given(adminUserService.resetUserPassword(EMPLOYEE_NUMBER))
                     .willReturn(AdminResetUserPasswordResponse.from("Kp7mXa3Q"));
 
-            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(post(RESET_URL).with(admin()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.temporaryPassword").value("Kp7mXa3Q"));
 
@@ -668,7 +670,7 @@ class AdminUserControllerTest {
         @Test
         @DisplayName("실패: 어드민이 아니면 403 FORBIDDEN")
         void ADMIN이_아닌_경우() throws Exception {
-            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "HQ_MANAGER"))
+            mockMvc.perform(post(RESET_URL).with(hqUser("HQ001", Role.HQ_MANAGER)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
@@ -681,7 +683,7 @@ class AdminUserControllerTest {
             willThrow(new BusinessException(UserErrorCode.ADMIN_NOT_MODIFIABLE))
                     .given(adminUserService).resetUserPassword("ADMIN");
 
-            mockMvc.perform(post(URL + "/ADMIN/reset-password").header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(post(URL + "/ADMIN/reset-password").with(admin()))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("ADMIN_NOT_MODIFIABLE"));
         }
@@ -692,7 +694,7 @@ class AdminUserControllerTest {
             willThrow(new BusinessException(UserErrorCode.SUSPENDED_USER_PASSWORD_RESET))
                     .given(adminUserService).resetUserPassword(EMPLOYEE_NUMBER);
 
-            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(post(RESET_URL).with(admin()))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("SUSPENDED_USER_PASSWORD_RESET"));
         }
@@ -703,7 +705,7 @@ class AdminUserControllerTest {
             willThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND))
                     .given(adminUserService).resetUserPassword(EMPLOYEE_NUMBER);
 
-            mockMvc.perform(post(RESET_URL).header(AuthHeaders.ROLE, "ADMIN"))
+            mockMvc.perform(post(RESET_URL).with(admin()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         }

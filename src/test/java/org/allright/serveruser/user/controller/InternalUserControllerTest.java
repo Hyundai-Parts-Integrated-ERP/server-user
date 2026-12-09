@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.util.List;
 
+import static org.allright.serveruser.support.GatewayHeaders.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -84,8 +85,8 @@ class InternalUserControllerTest {
         @Test
         @DisplayName("성공: 내부 경로가 아닌 API에는 내부 토큰을 요구하지 않는다")
         void 내부_경로_외에는_검사하지_않음() throws Exception {
-            // 관리자 API는 이 테스트의 컨트롤러에 없어서 404가 나오면, 필터를 통과했다는 뜻
-            mockMvc.perform(get("/api/v1/user/admin/users"))
+            // 관리자 컨트롤러는 이 테스트에 없어서, 인증·규칙을 통과하면 404가 나온다
+            mockMvc.perform(get("/api/v1/user/admin/users").with(admin()))
                     .andExpect(status().isNotFound());
         }
     }
