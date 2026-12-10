@@ -4,6 +4,7 @@ import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.global.config.SecurityConfig;
 import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.user.domain.UserStatus;
+import org.allright.serveruser.user.dto.InternalUserNameResponse;
 import org.allright.serveruser.user.dto.InternalUserResponse;
 import org.allright.serveruser.user.dto.InternalUserSearchRequest;
 import org.allright.serveruser.user.service.InternalUserService;
@@ -19,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.allright.serveruser.support.GatewayHeaders.admin;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -155,6 +157,88 @@ class InternalUserControllerTest {
             mockMvc.perform(request().param("role", "HQ_MANGER"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(internalUserService);
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /internal/users/names")
+    class GetUserNames {
+
+        private static final String NAMES_URL = URL + "/names";
+
+        @Test
+        @DisplayName("성공: 사번과 이름 목록을 JSON 배열로 응답한다")
+        void 조회_성공() throws Exception {
+            given(internalUserService.getUserNames(any())).willReturn(List.of(
+                    new InternalUserNameResponse("HQ001", "김영희"),
+                    new InternalUserNameResponse("BR001", "이상철")));
+
+            mockMvc.perform(get(NAMES_URL).header(AuthHeaders.INTERNAL_TOKEN, TOKEN)
+                            .param("employeeNumbers", "HQ001,BR001"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].employeeNumber").value("HQ001"))
+                    .andExpect(jsonPath("$[0].name").value("김영희"));
+        }
+
+        @Test
+        @DisplayName("성공: 쉼표로 구분해 보낸 사번이 목록으로 전달된다")
+        void 파라미터_바인딩_쉼표() throws Exception {
+            given(internalUserService.getUserNames(any())).willReturn(List.of());
+
+            mockMvc.perform(get(NAMES_URL).header(AuthHeaders.INTERNAL_TOKEN, TOKEN)
+                            .param("employeeNumbers", "HQ001,BR001"))
+                    .andExpect(status().isOk());
+
+            verify(internalUserService).getUserNames(List.of("HQ001", "BR001"));
+        }
+
+        @Test
+        @DisplayName("성공: 파라미터를 반복해서 보낸 사번이 목록으로 전달된다")
+        void 파라미터_바인딩_반복() throws Exception {
+            given(internalUserService.getUserNames(any())).willReturn(List.of());
+
+            mockMvc.perform(get(NAMES_URL).header(AuthHeaders.INTERNAL_TOKEN, TOKEN)
+                            .param("employeeNumbers", "HQ001")
+                            .param("employeeNumbers", "BR001"))
+                    .andExpect(status().isOk());
+
+            verify(internalUserService).getUserNames(List.of("HQ001", "BR001"));
+        }
+
+        @Test
+        @DisplayName("실패: employeeNumbers가 없으면 400 VALIDATION_ERROR")
+        void 파라미터_누락() throws Exception {
+            mockMvc.perform(get(NAMES_URL).header(AuthHeaders.INTERNAL_TOKEN, TOKEN))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(internalUserService);
+        }
+
+        @Test
+        @DisplayName("실패: 사번이 100개를 넘으면 400 VALIDATION_ERROR")
+        void 사번_개수_초과() throws Exception {
+            String[] employeeNumbers = IntStream.rangeClosed(1, 101)
+                    .mapToObj(i -> "E%03d".formatted(i))
+                    .toArray(String[]::new);
+
+            mockMvc.perform(get(NAMES_URL).header(AuthHeaders.INTERNAL_TOKEN, TOKEN)
+                            .param("employeeNumbers", employeeNumbers))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+            verifyNoInteractions(internalUserService);
+        }
+
+        @Test
+        @DisplayName("실패: X-Internal-Token 헤더가 없으면 401 UNAUTHENTICATED")
+        void 토큰_누락() throws Exception {
+            mockMvc.perform(get(NAMES_URL).param("employeeNumbers", "HQ001"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
             verifyNoInteractions(internalUserService);
         }
