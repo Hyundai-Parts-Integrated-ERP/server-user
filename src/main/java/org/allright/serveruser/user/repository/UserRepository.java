@@ -6,6 +6,7 @@ import org.allright.serveruser.user.domain.UserStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,4 +18,6 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     List<User> findByRoleAndStatusOrderByEmployeeNumber(Role role, UserStatus status);
     List<User> findByRoleAndTenancyCodeAndStatusOrderByEmployeeNumber(
             Role role, String tenancyCode, UserStatus status);
+
+    List<User> findAllByEmployeeNumberIn(Collection<String> employeeNumbers);
 }
