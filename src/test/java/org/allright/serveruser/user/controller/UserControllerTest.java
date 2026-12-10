@@ -1,8 +1,10 @@
 package org.allright.serveruser.user.controller;
 
+import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.global.config.SecurityConfig;
 import org.allright.serveruser.user.domain.WorkContext;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.LoginHistoryResponse;
 import org.allright.serveruser.user.dto.MyInfoResponse;
 import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.user.domain.TenancyType;
@@ -23,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.allright.serveruser.support.GatewayHeaders.hqUser;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,8 +35,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(UserController.class)
 @Import(SecurityConfig.class)
@@ -241,6 +243,54 @@ class UserControllerTest {
             mockMvc.perform(post(ME_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
                     .andExpect(status().isMethodNotAllowed())
                     .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /me/login-histories")
+    class GetMyLoginHistories {
+
+        private static final String HISTORIES_URL = ME_URL + "/login-histories";
+
+        @Test
+        @DisplayName("성공: 인증된 사용자의 사번으로 조회해 이력 배열을 응답한다")
+        void 로그인_이력_조회_성공() throws Exception {
+            given(userService.getMyLoginHistories(EMPLOYEE_NUMBER)).willReturn(List.of(
+                    LoginHistoryResponse.builder()
+                            .tenancyCode("HQ").tenancyName("본사")
+                            .clientType(ClientType.WEB).device("Chrome / macOS")
+                            .loggedInAt(CREATED_AT)
+                            .build()));
+
+            mockMvc.perform(get(HISTORIES_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].tenancyName").value("본사"))
+                    .andExpect(jsonPath("$[0].clientType").value("WEB"))
+                    .andExpect(jsonPath("$[0].device").value("Chrome / macOS"))
+                    .andExpect(jsonPath("$[0].loggedInAt").exists())
+                    .andExpect(jsonPath("$[0].userAgent").doesNotExist());   // 원본 UA는 응답하지 않음
+
+            verify(userService).getMyLoginHistories(EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("성공: 이력이 없으면 빈 배열로 응답한다")
+        void 이력_없음() throws Exception {
+            given(userService.getMyLoginHistories(EMPLOYEE_NUMBER)).willReturn(List.of());
+
+            mockMvc.perform(get(HISTORIES_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("[]"));
+        }
+
+        @Test
+        @DisplayName("실패: Gateway 인증 헤더가 없으면 401 - 서비스 미호출")
+        void 헤더가_없을_경우() throws Exception {
+            mockMvc.perform(get(HISTORIES_URL))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(userService);
         }
     }
 }
