@@ -91,7 +91,10 @@ public interface AuthControllerDocs {
                                     }
                                     """)))
     })
-    ResponseEntity<WebLoginResponse> webLogin(LoginRequest req);
+    ResponseEntity<WebLoginResponse> webLogin(
+            @Parameter(hidden = true) String userAgent,
+            LoginRequest req
+    );
 
     @Operation(summary = "[Web] 토큰 재발급",
             description = """
@@ -223,7 +226,7 @@ public interface AuthControllerDocs {
                                     }
                                     """)))
     })
-    AppLoginResponse appLogin(LoginRequest req);
+    AppLoginResponse appLogin(@Parameter(hidden = true) String userAgent, LoginRequest req);
 
     @Operation(summary = "[App] 토큰 재발급",
             description = """

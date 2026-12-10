@@ -6,11 +6,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
+import org.allright.serveruser.user.domain.LoginHistory;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.JwtProvider;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
+import org.allright.serveruser.user.repository.LoginHistoryRepository;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;
 import org.allright.serveruser.auth.service.dto.LoginResult;
@@ -28,6 +30,7 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final LoginHistoryRepository loginHistoryRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
 
@@ -35,7 +38,7 @@ public class AuthService {
 
     // clientType: 로그인한 클라이언트 (WEB, APP)
     @Transactional
-    public LoginResult login(LoginRequest req, ClientType clientType) {
+    public LoginResult login(LoginRequest req, ClientType clientType, String userAgent) {
 
         User user = userRepository.findByEmployeeNumber(req.employeeNumber())
                 .orElseThrow(() -> {
@@ -54,8 +57,12 @@ public class AuthService {
             throw new BusinessException(AuthErrorCode.ACCOUNT_SUSPENDED);
         }
 
+        OffsetDateTime now = OffsetDateTime.now(clock);
+
         IssuedTokens tokens = issueTokens(user, clientType);
-        user.updateLastLogin(OffsetDateTime.now(clock));
+
+        user.updateLastLogin(now);
+        loginHistoryRepository.save(LoginHistory.of(user, clientType, userAgent, now));
         log.info("로그인 성공 employeeNumber={} client={}", user.getEmployeeNumber(), clientType);
 
         return new LoginResult(tokens, user);
