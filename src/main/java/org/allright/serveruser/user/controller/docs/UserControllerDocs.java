@@ -2,7 +2,7 @@ package org.allright.serveruser.user.controller.docs;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -11,12 +11,15 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.allright.serveruser.global.auth.AuthenticatedUser;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.LoginHistoryResponse;
 import org.allright.serveruser.user.dto.MyInfoResponse;
 import org.allright.serveruser.global.exception.ErrorResponse;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-@Tag(name = "User", description = "로그인한 사용자 본인 정보 조회 · 비밀번호 변경")
+import java.util.List;
+
+@Tag(name = "User", description = "로그인한 사용자 본인 정보 조회 · 비밀번호 변경 · 로그인 이력 조회")
 public interface UserControllerDocs {
 
     String JSON = MediaType.APPLICATION_JSON_VALUE;
@@ -118,4 +121,50 @@ public interface UserControllerDocs {
                                     """)))
     })
     MyInfoResponse getMyInfo(@Parameter(hidden = true) AuthenticatedUser user);
+
+    @Operation(summary = "내 로그인 이력 조회",
+            description = """
+                로그인한 사용자 본인의 최근 로그인 이력을 최신순으로 최대 5건 조회함
+                - 마이페이지의 최근 활동 표시용이며, 페이지네이션 없이 배열로 응답함
+                - 로그인에 성공한 기록만 남으며, 이력이 없으면 빈 배열(`[]`)로 응답함
+                - `tenancyCode`, `tenancyName`은 로그인 당시의 소속임 (이후 소속이 바뀌어도 그대로)
+                - `device`는 화면 표시용 접속 환경
+                  - 웹 로그인: 브라우저 / OS (예: `Chrome / macOS`)
+                  - 앱 로그인: `모바일 앱`
+                  - 접속 환경을 알 수 없으면: `알 수 없음`
+                """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공",
+                    content = @Content(
+                            mediaType = JSON,
+                            array = @ArraySchema(schema = @Schema(implementation = LoginHistoryResponse.class)),
+                            examples = @ExampleObject(name = "OK", value = """
+                                [
+                                    {
+                                        "tenancyCode": "WH-BR-001",
+                                        "tenancyName": "서울 강남지점",
+                                        "clientType": "WEB",
+                                        "device": "Chrome / macOS",
+                                        "loggedInAt": "2026-12-10T09:14:00+09:00"
+                                    },
+                                    {
+                                        "tenancyCode": "WH-BR-001",
+                                        "tenancyName": "서울 강남지점",
+                                        "clientType": "APP",
+                                        "device": "모바일 앱",
+                                        "loggedInAt": "2026-12-09T08:02:00+09:00"
+                                    }
+                                ]
+                                """))),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: Gateway 인증 헤더가 없는 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    List<LoginHistoryResponse> getMyLoginHistories(@Parameter(hidden = true) AuthenticatedUser user);
 }

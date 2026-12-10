@@ -5,12 +5,15 @@ import lombok.RequiredArgsConstructor;
 import org.allright.serveruser.global.auth.AuthenticatedUser;
 import org.allright.serveruser.user.controller.docs.UserControllerDocs;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.LoginHistoryResponse;
 import org.allright.serveruser.user.dto.MyInfoResponse;
 import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.user.service.UserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -33,5 +36,13 @@ public class UserController implements UserControllerDocs {
     @GetMapping("/me")
     public MyInfoResponse getMyInfo(@AuthenticationPrincipal AuthenticatedUser user) {
         return userService.getMyInfo(user.employeeNumber());
+    }
+
+    @Override
+    @GetMapping("/me/login-histories")
+    public List<LoginHistoryResponse> getMyLoginHistories(
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return userService.getMyLoginHistories(user.employeeNumber());
     }
 }
