@@ -24,8 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -82,7 +81,7 @@ class AuthControllerTest {
         @Test
         @DisplayName("POST /web/login 성공 시 200, refresh 토큰은 HttpOnly 쿠키로만 응답한다")
         void 로그인_성공() throws Exception {
-            when(authService.login(any(LoginRequest.class), eq(ClientType.WEB)))
+            when(authService.login(any(LoginRequest.class), eq(ClientType.WEB), any()))
                     .thenReturn(new LoginResult(tokens(ClientType.WEB), user()));
 
             mockMvc.perform(post(WEB + "/login")
@@ -147,7 +146,7 @@ class AuthControllerTest {
         @Test
         @DisplayName("POST /web/login 사번·비밀번호가 틀리면 401 INVALID_CREDENTIALS를 응답한다")
         void 틀린_정보로_로그인() throws Exception {
-            when(authService.login(any(), any()))
+            when(authService.login(any(), any(), any()))
                     .thenThrow(new BusinessException(AuthErrorCode.INVALID_CREDENTIALS));
 
             mockMvc.perform(post(WEB + "/login")
@@ -164,7 +163,7 @@ class AuthControllerTest {
         @Test
         @DisplayName("POST /web/login 정지된 계정이면 403 ACCOUNT_SUSPENDED를 응답한다")
         void 정지된_계정으로_로그인() throws Exception {
-            when(authService.login(any(), any()))
+            when(authService.login(any(), any(), any()))
                     .thenThrow(new BusinessException(AuthErrorCode.ACCOUNT_SUSPENDED));
 
             mockMvc.perform(post(WEB + "/login")
@@ -239,6 +238,40 @@ class AuthControllerTest {
 
             verifyNoInteractions(authService);
         }
+
+        @Test
+        @DisplayName("POST /web/login 요청의 User-Agent 헤더를 서비스로 전달한다")
+        void 로그인_UA_전달() throws Exception {
+            String userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0 Safari/537.36";
+            when(authService.login(any(), any(), any()))
+                    .thenReturn(new LoginResult(tokens(ClientType.WEB), user()));
+
+            mockMvc.perform(post(WEB + "/login")
+                            .header(HttpHeaders.USER_AGENT, userAgent)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                            {"employeeNumber": "HQ001", "password": "pass1234"}
+                            """))
+                    .andExpect(status().isOk());
+
+            verify(authService).login(any(LoginRequest.class), eq(ClientType.WEB), eq(userAgent));
+        }
+
+        @Test
+        @DisplayName("POST /web/login User-Agent 헤더가 없어도 로그인할 수 있다")
+        void 로그인_UA_없음() throws Exception {
+            when(authService.login(any(), any(), any()))
+                    .thenReturn(new LoginResult(tokens(ClientType.WEB), user()));
+
+            mockMvc.perform(post(WEB + "/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                            {"employeeNumber": "HQ001", "password": "pass1234"}
+                            """))
+                    .andExpect(status().isOk());
+
+            verify(authService).login(any(LoginRequest.class), eq(ClientType.WEB), isNull());
+        }
     }
 
     // ───────── App ─────────
@@ -250,7 +283,7 @@ class AuthControllerTest {
         @Test
         @DisplayName("POST /app/login 성공 시 200, refresh 토큰을 본문으로 응답하고 쿠키는 내리지 않는다")
         void 로그인_성공() throws Exception {
-            when(authService.login(any(LoginRequest.class), eq(ClientType.APP)))
+            when(authService.login(any(LoginRequest.class), eq(ClientType.APP), any()))
                     .thenReturn(new LoginResult(tokens(ClientType.APP), user()));
 
             mockMvc.perform(post(APP + "/login")

@@ -29,8 +29,11 @@ public class AuthController implements AuthControllerDocs {
     // 로그인
     @Override
     @PostMapping("/web/login")
-    public ResponseEntity<WebLoginResponse> webLogin(@Valid @RequestBody LoginRequest req) {
-        LoginResult result = authService.login(req, ClientType.WEB);
+    public ResponseEntity<WebLoginResponse> webLogin(
+            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent,
+            @Valid @RequestBody LoginRequest req
+    ) {
+        LoginResult result = authService.login(req, ClientType.WEB, userAgent);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie(result.tokens()))
                 .body(WebLoginResponse.from(result));
@@ -79,8 +82,11 @@ public class AuthController implements AuthControllerDocs {
     // 로그인
     @Override
     @PostMapping("/app/login")
-    public AppLoginResponse appLogin(@Valid @RequestBody LoginRequest req) {
-        return AppLoginResponse.from(authService.login(req, ClientType.APP));
+    public AppLoginResponse appLogin(
+            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent,
+            @Valid @RequestBody LoginRequest req
+    ) {
+        return AppLoginResponse.from(authService.login(req, ClientType.APP, userAgent));
     }
 
     // 리프레시 토큰 발급

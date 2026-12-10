@@ -1,11 +1,14 @@
 package org.allright.serveruser.user.service;
 
+import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.user.dto.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.LoginHistoryResponse;
 import org.allright.serveruser.user.dto.MyInfoResponse;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
+import org.allright.serveruser.user.repository.LoginHistoryRepository;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +21,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.*;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,13 +51,17 @@ class UserServiceTest {
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
+    @Mock
+    private LoginHistoryRepository loginHistoryRepository;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private UserService userService;
 
     @BeforeEach
     void setUp() {
         userService = new UserService(
-                userRepository, refreshTokenRepository, passwordEncoder, CLOCK);
+                userRepository, refreshTokenRepository, loginHistoryRepository,
+                passwordEncoder, CLOCK);
     }
 
     private User createUser(UserStatus status) {
@@ -220,6 +228,40 @@ class UserServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.USER_NOT_FOUND);
+        }
+    }
+
+    @Nested
+    @DisplayName("getMyLoginHistories")
+    class GetMyLoginHistories {
+
+        @Test
+        @DisplayName("성공: 본인 사번으로 최근 이력을 조회해 화면 표시용 응답으로 바꾼다")
+        void 로그인_이력_조회() {
+            User user = createUser(UserStatus.ACTIVE);
+            String chromeMac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            given(loginHistoryRepository.findTop5ByEmployeeNumberOrderByLoggedInAtDesc(EMPLOYEE_NUMBER))
+                    .willReturn(List.of(
+                            LoginHistory.of(user, ClientType.WEB, chromeMac, NOW),
+                            LoginHistory.of(user, ClientType.APP, "Dart/3.5 (dart:io)", NOW.minusDays(1))));
+
+            List<LoginHistoryResponse> result = userService.getMyLoginHistories(EMPLOYEE_NUMBER);
+
+            assertThat(result).hasSize(2);
+            assertThat(result.get(0).tenancyName()).isEqualTo("본사");
+            assertThat(result.get(0).clientType()).isEqualTo(ClientType.WEB);
+            assertThat(result.get(0).device()).isEqualTo("Chrome / macOS");
+            assertThat(result.get(0).loggedInAt()).isEqualTo(NOW);
+            assertThat(result.get(1).device()).isEqualTo("모바일 앱");
+        }
+
+        @Test
+        @DisplayName("성공: 이력이 없으면 빈 목록을 응답한다")
+        void 이력_없음() {
+            given(loginHistoryRepository.findTop5ByEmployeeNumberOrderByLoggedInAtDesc(EMPLOYEE_NUMBER))
+                    .willReturn(List.of());
+
+            assertThat(userService.getMyLoginHistories(EMPLOYEE_NUMBER)).isEmpty();
         }
     }
 }
