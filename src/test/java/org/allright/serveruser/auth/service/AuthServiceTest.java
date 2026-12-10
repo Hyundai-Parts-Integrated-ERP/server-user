@@ -8,6 +8,7 @@ import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.JwtProvider;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
+import org.allright.serveruser.user.repository.LoginHistoryRepository;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;
 import org.allright.serveruser.auth.service.dto.LoginResult;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -52,6 +54,9 @@ class AuthServiceTest {
             "YW5vdGhlci1zZWNyZXQta2V5LWZvci1mb3JnZWQtdG9rZW4tdGVzdC0wMTIzNDU2Nzg5";
     private static final String RAW_PASSWORD = "pass1234";
 
+    private static final String USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
     // 테스트 시각 고정: 2026-12-04 18:00 (KST)
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-04T09:00:00Z"),
             ZoneId.of("Asia/Seoul"));
@@ -63,6 +68,9 @@ class AuthServiceTest {
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
+    @Mock
+    private LoginHistoryRepository loginHistoryRepository;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private final JwtProvider jwtProvider = new JwtProvider(
             SECRET, 1_800_000L, 604_800_000L);
@@ -72,7 +80,8 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(
-                userRepository, refreshTokenRepository, passwordEncoder, jwtProvider, CLOCK);
+                userRepository, refreshTokenRepository, loginHistoryRepository,
+                passwordEncoder, jwtProvider, CLOCK);
     }
 
     /** 테스트용 사용자 생성 */
@@ -105,7 +114,7 @@ class AuthServiceTest {
             when(userRepository.findByEmployeeNumber("HQ001")).thenReturn(Optional.of(user));
 
             LoginResult result = authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB);
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
             IssuedTokens tokens = result.tokens();
 
             // 발급 정보
@@ -141,7 +150,7 @@ class AuthServiceTest {
                     .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
 
             IssuedTokens tokens = authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.APP)
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.APP, USER_AGENT)
                     .tokens();
 
             assertThat(tokens.clientType()).isEqualTo(ClientType.APP);
@@ -156,7 +165,7 @@ class AuthServiceTest {
                     .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
 
             LoginResult result = authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB);
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
 
             assertThat(result.user().isPasswordChangeRequired()).isFalse();
         }
@@ -168,7 +177,7 @@ class AuthServiceTest {
                     .thenReturn(Optional.of(user("HQ001", UserStatus.PENDING)));
 
             LoginResult result = authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB);
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
 
             assertThat(result.tokens().accessToken()).isNotBlank();
             assertThat(result.user().isPasswordChangeRequired()).isTrue();
@@ -182,12 +191,13 @@ class AuthServiceTest {
                     .thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> authService
-                    .login(new LoginRequest("NOBODY", RAW_PASSWORD), ClientType.WEB))
+                    .login(new LoginRequest("NOBODY", RAW_PASSWORD), ClientType.WEB, USER_AGENT))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")
                     .isEqualTo(AuthErrorCode.INVALID_CREDENTIALS);
 
             verifyNoInteractions(refreshTokenRepository);
+            verifyNoInteractions(loginHistoryRepository);
         }
 
         @Test
@@ -197,12 +207,13 @@ class AuthServiceTest {
                     .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
 
             assertThatThrownBy(() -> authService
-                    .login(new LoginRequest("HQ001", "wrong-password"), ClientType.WEB))
+                    .login(new LoginRequest("HQ001", "wrong-password"), ClientType.WEB, USER_AGENT))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")
                     .isEqualTo(AuthErrorCode.INVALID_CREDENTIALS);
 
             verifyNoInteractions(refreshTokenRepository);
+            verifyNoInteractions(loginHistoryRepository);
         }
 
         @Test
@@ -212,12 +223,13 @@ class AuthServiceTest {
                     .thenReturn(Optional.of(user("HQ001", UserStatus.SUSPENDED)));
 
             assertThatThrownBy(() -> authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB))
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")
                     .isEqualTo(AuthErrorCode.ACCOUNT_SUSPENDED);
 
             verifyNoInteractions(refreshTokenRepository);
+            verifyNoInteractions(loginHistoryRepository);
         }
 
         @Test
@@ -227,10 +239,46 @@ class AuthServiceTest {
                     .thenReturn(Optional.of(user("HQ001", UserStatus.SUSPENDED)));
 
             assertThatThrownBy(() -> authService
-                    .login(new LoginRequest("HQ001", "wrong-password"), ClientType.WEB))
+                    .login(new LoginRequest("HQ001", "wrong-password"), ClientType.WEB, USER_AGENT))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")
                     .isEqualTo(AuthErrorCode.INVALID_CREDENTIALS);
+
+            verifyNoInteractions(loginHistoryRepository);
+        }
+
+        @Test
+        @DisplayName("로그인에 성공하면 로그인 시점의 소속·클라이언트·User-Agent로 이력을 저장한다")
+        void 로그인_성공_시_이력_저장() {
+            User user = user("HQ001", UserStatus.ACTIVE);
+            when(userRepository.findByEmployeeNumber("HQ001")).thenReturn(Optional.of(user));
+
+            authService.login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
+
+            ArgumentCaptor<LoginHistory> captor = ArgumentCaptor.forClass(LoginHistory.class);
+            verify(loginHistoryRepository).save(captor.capture());
+            LoginHistory history = captor.getValue();
+
+            assertThat(history.getEmployeeNumber()).isEqualTo("HQ001");
+            assertThat(history.getTenancyCode()).isEqualTo("HQ");
+            assertThat(history.getTenancyName()).isEqualTo("HQ");
+            assertThat(history.getClientType()).isEqualTo(ClientType.WEB);
+            assertThat(history.getUserAgent()).isEqualTo(USER_AGENT);
+            assertThat(history.getLoggedInAt()).isEqualTo(NOW);
+            assertThat(user.getLastLoginAt()).isEqualTo(NOW);   // 이력과 마지막 로그인 시각이 같다
+        }
+
+        @Test
+        @DisplayName("앱 로그인은 클라이언트 종류를 APP으로 저장한다")
+        void 앱_로그인_이력_저장() {
+            when(userRepository.findByEmployeeNumber("HQ001"))
+                    .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
+
+            authService.login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.APP, "Dart/3.5 (dart:io)");
+
+            ArgumentCaptor<LoginHistory> captor = ArgumentCaptor.forClass(LoginHistory.class);
+            verify(loginHistoryRepository).save(captor.capture());
+            assertThat(captor.getValue().getClientType()).isEqualTo(ClientType.APP);
         }
     }
 
