@@ -5,6 +5,7 @@ import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.user.dto.InternalUserResponse;
 import org.allright.serveruser.user.dto.InternalUserSearchRequest;
+import org.allright.serveruser.user.dto.InternalUserNameResponse;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,15 @@ public class InternalUserService {
 
         return users.stream()
                 .map(InternalUserResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InternalUserNameResponse> getUserNames(List<String> employeeNumbers) {
+        List<String> distinct = employeeNumbers.stream().distinct().toList();
+
+        return userRepository.findAllByEmployeeNumberIn(distinct).stream()
+                .map(InternalUserNameResponse::from)
                 .toList();
     }
 }
