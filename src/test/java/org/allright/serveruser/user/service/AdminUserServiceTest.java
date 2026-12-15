@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -86,10 +87,10 @@ class AdminUserServiceTest {
         void 사용자_등록_성공() {
             CreateUserResponse response = adminUserService.createUser(branchStaffRequest());
 
-            // ArgumentCaptor: 객체를 만들어 repo.save()에 넘기기만 한다.
+            // ArgumentCaptor: 객체를 만들어 repo.saveAndFlush()에 넘기기만 한다.
             //      repo가 가짜라서 저장된 걸 다시 꺼내볼 수가 없었는데, save에 넘어간 객체를 꺼낼 수 있다.
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
+            verify(userRepository).saveAndFlush(captor.capture());
             User saved = captor.getValue();
 
             assertThat(saved.getEmployeeNumber()).isEqualTo("BR010");
@@ -114,7 +115,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(CommonErrorCode.FORBIDDEN);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -127,7 +128,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.ROLE_TENANCY_MISMATCH);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -140,7 +141,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.ROLE_TENANCY_MISMATCH);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -153,7 +154,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(CommonErrorCode.VALIDATION_ERROR);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -169,7 +170,7 @@ class AdminUserServiceTest {
                     .isEqualTo(UserErrorCode.DUPLICATE_EMPLOYEE_NUMBER);
 
             verify(userRepository, never()).existsByEmail(any());
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -184,7 +185,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.DUPLICATE_EMAIL);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -195,7 +196,7 @@ class AdminUserServiceTest {
             adminUserService.createUser(req);
 
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
+            verify(userRepository).saveAndFlush(captor.capture());
             User saved = captor.getValue();
 
             assertThat(saved.getRole()).isEqualTo(Role.HQ_STAFF);
@@ -215,7 +216,7 @@ class AdminUserServiceTest {
             adminUserService.createUser(req);
 
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
+            verify(userRepository).saveAndFlush(captor.capture());
             User saved = captor.getValue();
 
             assertThat(saved.getEmployeeNumber()).isEqualTo("BR010");
@@ -232,6 +233,32 @@ class AdminUserServiceTest {
             CreateUserResponse req2 = adminUserService.createUser(branchStaffRequest());
 
             assertThat(req1.temporaryPassword()).isNotEqualTo(req2.temporaryPassword());
+        }
+
+        @Test
+        @DisplayName("실패: 동시 등록으로 사번 unique 제약에 걸리면 DUPLICATE_EMPLOYEE_NUMBER 예외로 변환한다")
+        void 동시_등록_사번_제약_위반() {
+            given(userRepository.saveAndFlush(any(User.class))).willThrow(new DataIntegrityViolationException(
+                    "unique violation",
+                    new RuntimeException("duplicate key value violates unique constraint \"uk_users_employee_number\"")));
+
+            assertThatThrownBy(() -> adminUserService.createUser(branchStaffRequest()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.DUPLICATE_EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("실패: 동시 등록으로 이메일 unique 제약에 걸리면 DUPLICATE_EMAIL 예외로 변환한다")
+        void 동시_등록_이메일_제약_위반() {
+            given(userRepository.saveAndFlush(any(User.class))).willThrow(new DataIntegrityViolationException(
+                    "unique violation",
+                    new RuntimeException("duplicate key value violates unique constraint \"uk_users_email\"")));
+
+            assertThatThrownBy(() -> adminUserService.createUser(branchStaffRequest()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.DUPLICATE_EMAIL);
         }
     }
 
