@@ -97,7 +97,18 @@ public class AdminUserService {
                 .build()
                 ;
 
-        userRepository.save(user);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            log.info("사용자 등록 unique 제약 위반 employeeNumber={}", employeeNumber);
+
+            String message = e.getMostSpecificCause().getMessage();
+            if (message != null && message.contains("uk_users_email")) {
+                throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL, e);
+            }
+            throw new BusinessException(UserErrorCode.DUPLICATE_EMPLOYEE_NUMBER, e);
+        }
+
         log.info("사용자 등록 employeeNumber={} role={}", user.getEmployeeNumber(), user.getRole());
 
         return CreateUserResponse.of(user, temporaryPassword);
