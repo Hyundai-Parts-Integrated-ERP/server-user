@@ -13,8 +13,9 @@ public enum AuthErrorCode implements ErrorCode {
     INVALID_CREDENTIALS(
             HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "사번 또는 비밀번호가 올바르지 않습니다."),
     ACCOUNT_SUSPENDED(
-            HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "정지된 계정입니다. 관리자에게 문의해주세요."
-    ),
+            HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "정지된 계정입니다. 관리자에게 문의해주세요."),
+    PASSWORD_CHANGE_NOT_REQUIRED(
+            HttpStatus.CONFLICT, "PASSWORD_CHANGE_NOT_REQUIRED", "초기 비밀번호 변경 대상이 아닙니다."),
 
     // 토큰
     TOKEN_EXPIRED(

@@ -3,6 +3,7 @@ package org.allright.serveruser.auth.service;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.allright.serveruser.auth.dto.InitialPasswordRequest;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
@@ -12,6 +13,7 @@ import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.JwtProvider;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
+import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.user.repository.LoginHistoryRepository;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;
@@ -161,5 +163,46 @@ public class AuthService {
         } catch (BusinessException e) {
             throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID, e);
         }
+    }
+
+    @Transactional
+    public void changeInitialPassword(InitialPasswordRequest req) {
+        User user = userRepository.findByEmployeeNumber(req.employeeNumber())
+                .orElseThrow(() -> {
+                    log.warn("초기 비밀번호 변경 실패: 사번 없음 employeeNumber={}", req.employeeNumber());
+                    return new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
+                });
+
+        // 비밀번호 검증
+        if (!passwordEncoder.matches(req.currentPassword(), user.getPassword())) {
+            log.warn("비밀번호 변경 실패: 비밀번호 불일치 employeeNumber={}", user.getEmployeeNumber());
+            throw new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        // 정지된 계정 확인
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            log.info("정지 계정의 비밀번호 변경 거부 employeeNumber={}", user.getEmployeeNumber());
+            throw new BusinessException(AuthErrorCode.ACCOUNT_SUSPENDED);
+        }
+
+        // PENDING이 아닐 경우
+        if (!user.isPasswordChangeRequired()) {
+            log.info("초기 비밀번호 변경 거부: PENDING 아님 employeeNumber={} status={}",
+                    user.getEmployeeNumber(), user.getStatus());
+            throw new BusinessException(AuthErrorCode.PASSWORD_CHANGE_NOT_REQUIRED);
+        }
+
+        // 새 비밀번호 중복
+        if (passwordEncoder.matches(req.newPassword(), user.getPassword())) {
+            log.info("초기 비밀번호 변경 거부: 기존 비밀번호와 동일 employeeNumber={}", user.getEmployeeNumber());
+            throw new BusinessException(UserErrorCode.SAME_AS_CURRENT_PASSWORD);
+        }
+
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        user.changePassword(passwordEncoder.encode(req.newPassword()), now);
+
+        refreshTokenRepository.deleteAll(user.getEmployeeNumber());
+
+        log.info("최초 비밀번호 변경 성공 employeeNumber={}", user.getEmployeeNumber());
     }
 }
