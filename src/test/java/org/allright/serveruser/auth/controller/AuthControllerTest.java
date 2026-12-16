@@ -8,6 +8,7 @@ import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
+import org.allright.serveruser.global.exception.CommonErrorCode;
 import org.allright.serveruser.auth.jwt.RefreshTokenCookie;
 import org.allright.serveruser.auth.service.AuthService;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;
@@ -233,6 +234,19 @@ class AuthControllerTest {
                     .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_INVALID"));
 
             verifyNoInteractions(authService);
+        }
+
+        @Test
+        @DisplayName("POST /web/refresh 같은 토큰의 동시 요청이면 409 CONCURRENT_MODIFICATION을 응답하고 쿠키를 건드리지 않는다")
+        void 동시_재발급() throws Exception {
+            when(authService.refresh("some-refresh", ClientType.WEB))
+                    .thenThrow(new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION));
+
+            mockMvc.perform(post(WEB + "/refresh")
+                            .cookie(new Cookie(RefreshTokenCookie.NAME, "some-refresh")))
+                    .andExpect(status().isConflict())
+                    .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                    .andExpect(jsonPath("$.code").value("CONCURRENT_MODIFICATION"));
         }
 
         @Test

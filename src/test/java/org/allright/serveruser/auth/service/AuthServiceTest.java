@@ -5,6 +5,7 @@ import org.allright.serveruser.auth.dto.InitialPasswordRequest;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
+import org.allright.serveruser.global.exception.CommonErrorCode;
 import org.allright.serveruser.global.exception.ErrorCode;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
@@ -38,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -53,6 +55,7 @@ class AuthServiceTest {
     private static final String OTHER_SECRET =
             "YW5vdGhlci1zZWNyZXQta2V5LWZvci1mb3JnZWQtdG9rZW4tdGVzdC0wMTIzNDU2Nzg5";
     private static final String RAW_PASSWORD = "pass1234";
+    private static final String SESSION_ID = "session-1";
 
     private static final String USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -101,6 +104,11 @@ class AuthServiceTest {
                 .build();
     }
 
+    /** refresh 토큰에 담긴 세션 ID */
+    private String sessionIdOf(String refreshToken) {
+        return jwtProvider.getSessionId(jwtProvider.parseClaims(refreshToken));
+    }
+
     // 로그인
 
     @Nested
@@ -108,7 +116,7 @@ class AuthServiceTest {
     class Login {
 
         @Test
-        @DisplayName("사번과 비밀번호가 맞으면 토큰을 발급하고 refresh 토큰을 WEB 키로 저장한다")
+        @DisplayName("사번과 비밀번호가 맞으면 토큰을 발급하고 refresh 토큰을 새 세션으로 저장한다")
         void 웹_로그인_성공() {
             User user = user("HQ001", UserStatus.ACTIVE);
             when(userRepository.findByEmployeeNumber("HQ001")).thenReturn(Optional.of(user));
@@ -135,16 +143,16 @@ class AuthServiceTest {
             Claims refreshClaims = jwtProvider.parseClaims(tokens.refreshToken());
             assertThat(jwtProvider.getClientType(refreshClaims)).isEqualTo(ClientType.WEB);
 
-            // refresh 토큰이 WEB 키로 Redis에 저장되었는지
+            // refresh 토큰이 토큰에 담긴 세션으로 Redis에 저장되었는지
             verify(refreshTokenRepository)
-                    .save("HQ001", ClientType.WEB, tokens.refreshToken(), 604_800L);
+                    .save("HQ001", sessionIdOf(tokens.refreshToken()), tokens.refreshToken(), 604_800L);
 
             // 마지막 로그인 시각 갱신
             assertThat(user.getLastLoginAt()).isEqualTo(NOW);
         }
 
         @Test
-        @DisplayName("앱으로 로그인하면 refresh 토큰을 MOBILE 키로 저장한다")
+        @DisplayName("앱으로 로그인하면 APP 토큰을 발급하고 새 세션으로 저장한다")
         void 앱_로그인_성공() {
             when(userRepository.findByEmployeeNumber("HQ001"))
                     .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
@@ -155,7 +163,23 @@ class AuthServiceTest {
 
             assertThat(tokens.clientType()).isEqualTo(ClientType.APP);
             verify(refreshTokenRepository)
-                    .save("HQ001", ClientType.APP, tokens.refreshToken(), 604_800L);
+                    .save("HQ001", sessionIdOf(tokens.refreshToken()), tokens.refreshToken(), 604_800L);
+        }
+
+        @Test
+        @DisplayName("같은 클라이언트로 두 번 로그인하면 서로 다른 세션으로 저장하고 기존 세션을 지우지 않는다")
+        void 다중_로그인() {
+            when(userRepository.findByEmployeeNumber("HQ001"))
+                    .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
+            LoginRequest req = new LoginRequest("HQ001", RAW_PASSWORD);
+
+            String first = authService.login(req, ClientType.WEB, USER_AGENT).tokens().refreshToken();
+            String second = authService.login(req, ClientType.WEB, USER_AGENT).tokens().refreshToken();
+
+            assertThat(sessionIdOf(first)).isNotEqualTo(sessionIdOf(second));
+            verify(refreshTokenRepository).save("HQ001", sessionIdOf(first), first, 604_800L);
+            verify(refreshTokenRepository).save("HQ001", sessionIdOf(second), second, 604_800L);
+            verifyNoMoreInteractions(refreshTokenRepository);
         }
 
         @Test
@@ -290,14 +314,22 @@ class AuthServiceTest {
     @DisplayName("토큰 재발급")
     class Refresh {
 
+        @BeforeEach
+        void setUp() {
+            // 기본은 처음 쓰는 토큰. 여기까지 오지 않고 거부되는 테스트도 있어 lenient를 쓴다.
+            lenient().when(refreshTokenRepository.markUsed(anyString())).thenReturn(true);
+        }
+
         @Test
-        @DisplayName("저장된 refresh 토큰과 같으면 새 토큰을 발급하고 같은 기기 키로 교체한다")
+        @DisplayName("저장된 refresh 토큰과 같으면 새 토큰을 발급하고 같은 세션의 토큰을 교체한다")
         void 토큰_발급_성공() {
-            String oldRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+            String oldRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
                     .thenReturn(Optional.of(oldRefreshToken));
             when(userRepository.findByEmployeeNumber("HQ001"))
                     .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
+            when(refreshTokenRepository.replace(eq("HQ001"), eq(SESSION_ID), anyString(), eq(604_800L)))
+                    .thenReturn(true);
 
             IssuedTokens tokens = authService.refresh(oldRefreshToken, ClientType.WEB);
 
@@ -305,16 +337,64 @@ class AuthServiceTest {
             assertThat(tokens.refreshToken()).isNotEqualTo(oldRefreshToken);
             assertThat(tokens.clientType()).isEqualTo(ClientType.WEB);
 
-            // 새 refresh 토큰으로 같은 기기 키를 덮어썼는지
+            // 새 세션을 만들지 않고 같은 세션의 토큰을 교체했는지
+            assertThat(sessionIdOf(tokens.refreshToken())).isEqualTo(SESSION_ID);
             verify(refreshTokenRepository)
-                    .save("HQ001", ClientType.WEB, tokens.refreshToken(), 604_800L);
+                    .replace("HQ001", SESSION_ID, tokens.refreshToken(), 604_800L);
+            verify(refreshTokenRepository, never()).save(anyString(), anyString(), anyString(), anyLong());
+        }
+
+        @Test
+        @DisplayName("같은 토큰으로 동시에 요청하면 나중 요청은 CONCURRENT_MODIFICATION 예외가 발생하고 세션은 유지된다")
+        void 동시_재발급() {
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.markUsed(anyString())).thenReturn(false);
+
+            assertThatThrownBy(() -> authService.refresh(refreshToken, ClientType.WEB))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
+
+            verify(refreshTokenRepository, never()).delete(anyString(), anyString());
+            verify(refreshTokenRepository, never()).deleteAll(anyString());
+            verify(refreshTokenRepository, never()).replace(anyString(), anyString(), anyString(), anyLong());
+        }
+
+        @Test
+        @DisplayName("재발급하는 사이에 세션이 폐기되면 REFRESH_TOKEN_INVALID 예외가 발생하고 세션을 다시 만들지 않는다")
+        void 재발급_중_세션_폐기() {
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
+                    .thenReturn(Optional.of(refreshToken));
+            when(userRepository.findByEmployeeNumber("HQ001"))
+                    .thenReturn(Optional.of(user("HQ001", UserStatus.ACTIVE)));
+            when(refreshTokenRepository.replace(anyString(), anyString(), anyString(), anyLong()))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> authService.refresh(refreshToken, ClientType.WEB))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.REFRESH_TOKEN_INVALID);
+
+            verify(refreshTokenRepository, never()).save(anyString(), anyString(), anyString(), anyLong());
+        }
+
+        @Test
+        @DisplayName("세션 ID가 없는 이전 형식의 토큰은 REFRESH_TOKEN_INVALID 예외가 발생한다")
+        void 세션_ID_없는_토큰() {
+            String legacyToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, null);
+
+            assertThatThrownBy(() -> authService.refresh(legacyToken, ClientType.WEB))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.REFRESH_TOKEN_INVALID);
         }
 
         @Test
         @DisplayName("토큰의 클라이언트와 호출 엔드포인트가 다르면 REFRESH_TOKEN_INVALID 예외가 발생한다")
         void 클라이언트_불일치() {
             // 웹에서 발급된 토큰을 앱 API로 재발급 요청
-            String webRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+            String webRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
 
             assertThatThrownBy(() -> authService.refresh(webRefreshToken, ClientType.APP))
                     .isInstanceOf(BusinessException.class)
@@ -327,8 +407,8 @@ class AuthServiceTest {
         @Test
         @DisplayName("Redis에 저장된 토큰이 없으면(로그아웃·만료) REFRESH_TOKEN_INVALID 예외가 발생한다")
         void 저장되지_않은_토큰() {
-            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
                     .thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> authService.refresh(refreshToken, ClientType.WEB))
@@ -336,15 +416,15 @@ class AuthServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(AuthErrorCode.REFRESH_TOKEN_INVALID);
 
-            verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
+            verify(refreshTokenRepository, never()).replace(anyString(), anyString(), anyString(), anyLong());
         }
 
         @Test
-        @DisplayName("이미 교체된 옛 토큰이 다시 오면 탈취로 보고 모든 기기의 토큰을 삭제한다")
+        @DisplayName("이미 교체된 옛 토큰이 다시 오면 탈취로 보고 해당 세션만 삭제한다")
         void 오래된_토큰() {
-            String oldRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            String currentRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+            String oldRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            String currentRefreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
                     .thenReturn(Optional.of(currentRefreshToken));
 
             assertThatThrownBy(() -> authService.refresh(oldRefreshToken, ClientType.WEB))
@@ -352,8 +432,9 @@ class AuthServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(AuthErrorCode.REFRESH_TOKEN_INVALID);
 
-            verify(refreshTokenRepository).deleteAll("HQ001");
-            verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
+            verify(refreshTokenRepository).delete("HQ001", SESSION_ID);
+            verify(refreshTokenRepository, never()).deleteAll(anyString());
+            verify(refreshTokenRepository, never()).replace(anyString(), anyString(), anyString(), anyLong());
         }
 
         @Test
@@ -373,7 +454,7 @@ class AuthServiceTest {
         @DisplayName("만료된 refresh 토큰은 REFRESH_TOKEN_INVALID 예외가 발생한다")
         void 만료된_refresh_토큰() {
             JwtProvider expiredProvider = new JwtProvider(SECRET, -1_000L, -1_000L);
-            String expired = expiredProvider.createRefreshToken("HQ001", ClientType.WEB);
+            String expired = expiredProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
 
             assertThatThrownBy(() -> authService.refresh(expired, ClientType.WEB))
                     .isInstanceOf(BusinessException.class)
@@ -387,7 +468,7 @@ class AuthServiceTest {
         @DisplayName("위조된 refresh 토큰은 REFRESH_TOKEN_INVALID 예외가 발생한다")
         void 위조된_refresh_토큰() {
             JwtProvider otherProvider = new JwtProvider(OTHER_SECRET, 1_800_000L, 604_800_000L);
-            String forged = otherProvider.createRefreshToken("HQ001", ClientType.WEB);
+            String forged = otherProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
 
             assertThatThrownBy(() -> authService.refresh(forged, ClientType.WEB))
                     .isInstanceOf(BusinessException.class)
@@ -409,8 +490,8 @@ class AuthServiceTest {
         @Test
         @DisplayName("토큰은 유효하지만 사용자가 없으면 REFRESH_TOKEN_INVALID 예외가 발생한다")
         void 사용자를_찾을_수_없다() {
-            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
                     .thenReturn(Optional.of(refreshToken));
             when(userRepository.findByEmployeeNumber("HQ001"))
                     .thenReturn(Optional.empty());
@@ -424,8 +505,8 @@ class AuthServiceTest {
         @Test
         @DisplayName("정지된 계정은 ACCOUNT_SUSPENDED 예외가 발생하고 모든 기기의 토큰을 삭제한다")
         void 정지된_유저() {
-            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
                     .thenReturn(Optional.of(refreshToken));
             when(userRepository.findByEmployeeNumber("HQ001"))
                     .thenReturn(Optional.of(user("HQ001", UserStatus.SUSPENDED)));
@@ -436,14 +517,14 @@ class AuthServiceTest {
                     .isEqualTo(AuthErrorCode.ACCOUNT_SUSPENDED);
 
             verify(refreshTokenRepository).deleteAll("HQ001");
-            verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
+            verify(refreshTokenRepository, never()).replace(anyString(), anyString(), anyString(), anyLong());
         }
 
         @Test
         @DisplayName("PENDING 사용자는 PASSWORD_CHANGE_REQUIRED 예외가 발생하고 모든 기기의 토큰을 삭제한다")
         void PENDING_사용자_재발급_거부() {
-            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
+            when(refreshTokenRepository.find("HQ001", SESSION_ID))
                     .thenReturn(Optional.of(refreshToken));
             when(userRepository.findByEmployeeNumber("HQ001"))
                     .thenReturn(Optional.of(user("HQ001", UserStatus.PENDING)));
@@ -454,7 +535,7 @@ class AuthServiceTest {
                     .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
 
             verify(refreshTokenRepository).deleteAll("HQ001");
-            verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
+            verify(refreshTokenRepository, never()).replace(anyString(), anyString(), anyString(), anyLong());
         }
     }
 
@@ -465,13 +546,13 @@ class AuthServiceTest {
     class Logout {
 
         @Test
-        @DisplayName("유효한 refresh 토큰이면 해당 기기의 토큰만 삭제한다")
+        @DisplayName("유효한 refresh 토큰이면 해당 세션의 토큰만 삭제한다")
         void 로그아웃_성공() {
-            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, SESSION_ID);
 
             authService.logout(refreshToken, ClientType.WEB);
 
-            verify(refreshTokenRepository).delete("HQ001", ClientType.WEB);
+            verify(refreshTokenRepository).delete("HQ001", SESSION_ID);
             verify(refreshTokenRepository, never()).deleteAll(anyString());
         }
 

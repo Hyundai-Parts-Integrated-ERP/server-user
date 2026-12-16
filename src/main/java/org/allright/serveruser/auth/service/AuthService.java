@@ -7,6 +7,7 @@ import org.allright.serveruser.auth.dto.InitialPasswordRequest;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
+import org.allright.serveruser.global.exception.CommonErrorCode;
 import org.allright.serveruser.user.domain.LoginHistory;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -65,8 +67,12 @@ public class AuthService {
         }
 
         OffsetDateTime now = OffsetDateTime.now(clock);
+        String sessionId = UUID.randomUUID().toString();
 
-        IssuedTokens tokens = issueTokens(user, clientType);
+        // 토큰을 만들고 새 세션으로 저장
+        IssuedTokens tokens = createTokens(user, clientType, sessionId);
+        refreshTokenRepository.save(user.getEmployeeNumber(), sessionId, tokens.refreshToken(),
+                tokens.refreshExpiresIn());
 
         user.updateLastLogin(now);
         loginHistoryRepository.save(LoginHistory.of(user, clientType, userAgent, now));
@@ -88,12 +94,20 @@ public class AuthService {
             throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
         }
 
-        String stored = refreshTokenRepository.find(employeeNumber, clientType)
+        // 거의 동시에 같은 토큰으로 재발급을 요청하는 경우, 나중에 온 요청은 반환
+        // 첫 번째 요청은 새 토큰을 받고, 두 번째 토믄은 이미 marked된 요청이 있어 409 에러.
+        //      세션은 그대로라 로그아웃 되진 않는다.
+        if (!refreshTokenRepository.markUsed(claims.getId())) {
+            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
+        }
+
+        String sessionId = jwtProvider.getSessionId(claims);
+        String stored = refreshTokenRepository.find(employeeNumber, sessionId)
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID));
 
         // 이미 교체된 옛 토큰이 다시 들어온다면 탈취를 의심하고 저장된 토큰을 폐기한다.
         if (!stored.equals(refreshToken)) {
-            refreshTokenRepository.deleteAll(employeeNumber);
+            refreshTokenRepository.delete(employeeNumber, sessionId);
             log.warn("리프레시 토큰 재사용 감지 employeeNumber={} client={}", employeeNumber, clientType);
             throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
         }
@@ -102,7 +116,7 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID));
 
         // 정지된 계정이 토큰을 재발급 하는지 확인
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             refreshTokenRepository.deleteAll(employeeNumber);
             log.info("정지 계정의 토큰 재발급 거부 employeeNumber={}", employeeNumber);
             throw new BusinessException(AuthErrorCode.ACCOUNT_SUSPENDED);
@@ -115,8 +129,19 @@ public class AuthService {
             throw new BusinessException(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
         }
 
+        // 토큰을 만들고, 세션이 아직 남아 있을 때만 교체한다.
+        IssuedTokens tokens = createTokens(user, clientType, sessionId);
+        boolean replaced = refreshTokenRepository.replace(employeeNumber, sessionId,
+                tokens.refreshToken(), tokens.refreshExpiresIn());
+
+        // 재발급하는 사시에 정지나 비밀번호 변경 등으로 세션이 폐기된 경우 저장하지 않는다.
+        if (!replaced) {
+            log.info("토큰 재발급 거부: 이미 폐기된 세션 employeeNumber={}", employeeNumber);
+            throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
+        }
+
         log.info("토큰 재발급 employeeNumber={} client={}", employeeNumber, clientType);
-        return issueTokens(user, clientType);
+        return tokens;
     }
 
     // 로그아웃
@@ -133,7 +158,8 @@ public class AuthService {
                 return;
             }
 
-            refreshTokenRepository.delete(claims.getSubject(), clientType);
+            String sessionId = jwtProvider.getSessionId(claims);
+            refreshTokenRepository.delete(claims.getSubject(), sessionId);
             log.info("로그아웃 employeeNumber={} client={}", claims.getSubject(), clientType);
 
         } catch (BusinessException e) {
@@ -142,12 +168,10 @@ public class AuthService {
     }
 
     // access, refresh 토큰을 만든다. refresh는 Redis에 저장한다.
-    private IssuedTokens issueTokens(User user, ClientType clientType) {
+    private IssuedTokens createTokens(User user, ClientType clientType, String sessionId) {
         String accessToken = createAccessToken(user);
-        String refreshToken = jwtProvider.createRefreshToken(user.getEmployeeNumber(), clientType);
-
-        refreshTokenRepository.save(user.getEmployeeNumber(), clientType, refreshToken,
-                jwtProvider.getRefreshTokenValiditySeconds());
+        String refreshToken = jwtProvider.createRefreshToken(
+                user.getEmployeeNumber(), clientType, sessionId);
 
         return new IssuedTokens(accessToken, refreshToken, clientType,
                 jwtProvider.getAccessTokenValiditySeconds(),

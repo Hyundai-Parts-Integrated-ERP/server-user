@@ -134,7 +134,9 @@ public interface AuthControllerDocs {
                     리프레시 토큰 쿠키로 액세스 토큰을 새로 발급함
                     - 요청 본문 없이 호출하면 브라우저가 쿠키를 자동으로 붙임 (`credentials: 'include'` 필요)
                     - 리프레시 토큰도 함께 교체되며, 새 쿠키가 `Set-Cookie`로 내려감
-                    - 이미 교체된 이전 토큰이 다시 들어오면 탈취로 판단하고 해당 사용자의 Web·App 세션을 모두 폐기함
+                    - 로그인할 때마다 별도의 세션이 만들어지며, 여러 기기에서 동시에 로그인해도 서로 영향을 주지 않음
+                    - 이미 교체된 이전 토큰이 다시 들어오면 탈취로 판단하고 해당 세션만 폐기함
+                    - 같은 토큰으로 거의 동시에(10초 이내) 다시 요청하면 409로 거부하지만 세션은 유지됨. 잠시 후 한 번만 다시 요청해야 함 (새 쿠키가 자동으로 사용됨)
                     - 401을 받으면 재시도하지 말고 로그인 화면으로 보내야 함
                     """)
     @ApiResponses({
@@ -185,7 +187,21 @@ public interface AuthControllerDocs {
                                                 "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                             }
                                             """)
-                            }))
+                            })),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "- `CONCURRENT_MODIFICATION`: 같은 리프레시 토큰으로 재발급이 동시에 요청된 경우 (세션은 유지됨)",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "CONCURRENT_MODIFICATION", value = """
+                                    {
+                                        "code": "CONCURRENT_MODIFICATION",
+                                        "message": "다른 요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
     })
     ResponseEntity<WebTokenResponse> webRefresh(
             @Parameter(in = ParameterIn.COOKIE, description = "리프레시 토큰 쿠키. 브라우저가 자동으로 보냄")
@@ -193,7 +209,7 @@ public interface AuthControllerDocs {
 
     @Operation(summary = "[Web] 로그아웃",
             description = """
-                    리프레시 토큰을 폐기하고 쿠키를 삭제함
+                    현재 세션의 리프레시 토큰을 폐기하고 쿠키를 삭제함 (다른 기기의 로그인은 유지됨)
                     - 쿠키가 없거나 토큰이 이미 유효하지 않아도 항상 204로 응답함
                     - 응답의 `Set-Cookie`(Max-Age=0)로 브라우저의 리프레시 토큰 쿠키가 삭제됨
                     - 메모리에 들고 있는 액세스 토큰은 프론트에서 직접 지워야 함
@@ -318,7 +334,9 @@ public interface AuthControllerDocs {
             description = """
                     리프레시 토큰으로 액세스·리프레시 토큰을 새로 발급함 (Refresh Token Rotation)
                     - 응답의 새 리프레시 토큰으로 반드시 교체 저장해야 함
-                    - 이미 교체된 이전 토큰을 다시 보내면 탈취로 판단하고 해당 사용자의 Web·App 세션을 모두 폐기함
+                    - 로그인할 때마다 별도의 세션이 만들어지며, 여러 기기에서 동시에 로그인해도 서로 영향을 주지 않음
+                    - 이미 교체된 이전 토큰을 다시 보내면 탈취로 판단하고 해당 세션만 폐기함
+                    - 같은 토큰으로 거의 동시에(10초 이내) 다시 요청하면 409로 거부하지만 세션은 유지됨. 잠시 후 저장소에서 최신 리프레시 토큰을 다시 읽어 한 번만 요청해야 함
                     - 401을 받으면 재시도하지 말고 로그인 화면으로 보내야 함
                     """)
     @ApiResponses({
@@ -384,13 +402,27 @@ public interface AuthControllerDocs {
                                                 "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                             }
                                             """)
-                            }))
+                            })),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "- `CONCURRENT_MODIFICATION`: 같은 리프레시 토큰으로 재발급이 동시에 요청된 경우 (세션은 유지됨)",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "CONCURRENT_MODIFICATION", value = """
+                                    {
+                                        "code": "CONCURRENT_MODIFICATION",
+                                        "message": "다른 요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
     })
     AppTokenResponse appRefresh(RefreshRequest req);
 
     @Operation(summary = "[App] 로그아웃",
             description = """
-                    리프레시 토큰을 폐기함
+                    현재 세션의 리프레시 토큰을 폐기함 (다른 기기의 로그인은 유지됨)
                     - 토큰이 이미 만료됐거나 유효하지 않아도 204로 응답함
                     - 응답과 관계없이 앱에 저장된 액세스·리프레시 토큰을 지워야 함
                     """)
