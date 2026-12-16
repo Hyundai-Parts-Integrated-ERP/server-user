@@ -24,6 +24,11 @@ spring:
       pageable:
         max-page-size: 100
 
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 3s
+
 server:
   port: ${SERVER_PORT}
 
@@ -40,3 +45,7 @@ auth:
 
 internal:
   token: ${INTERNAL_TOKEN}
+
+services:
+  inventory:
+    base-url: ${INVENTORY_SERVICE_URL}
