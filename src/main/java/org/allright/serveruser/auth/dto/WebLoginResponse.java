@@ -15,9 +15,9 @@ public record WebLoginResponse(
     public static WebLoginResponse from(LoginResult result) {
         IssuedTokens token = result.tokens();
         return WebLoginResponse.builder()
-                .accessToken(token.accessToken())
-                .tokenType("Bearer")
-                .expiresIn(token.expiresIn())
+                .accessToken(token != null ? token.accessToken() : null)
+                .tokenType(token != null ? "Bearer" : null)
+                .expiresIn(token != null ? token.expiresIn() : 0)
                 .passwordChangeRequired(result.user().isPasswordChangeRequired())
                 .user(LoginResponse.from(result.user()))
                 .build();
