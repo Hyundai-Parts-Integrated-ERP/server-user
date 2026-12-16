@@ -110,4 +110,15 @@ public class AuthController implements AuthControllerDocs {
         return refreshTokenCookie
                 .create(tokens.refreshToken(), tokens.refreshExpiresIn()).toString();
     }
+
+
+    // 첫 비밀번호 변경
+    @Override
+    @PostMapping("/initial-password")
+    public ResponseEntity<Void> changeInitialPassword(
+            @Valid @RequestBody InitialPasswordRequest req
+    ) {
+        authService.changeInitialPassword(req);
+        return ResponseEntity.noContent().build();
+    }
 }
