@@ -2,6 +2,8 @@ package org.allright.serveruser.user.service;
 
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
 import org.allright.serveruser.global.dto.PageResponse;
+import org.allright.serveruser.user.client.WarehouseClient;
+import org.allright.serveruser.user.client.WarehouseInfo;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.exception.UserErrorCode;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -33,8 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 
 @ExtendWith(MockitoExtension.class)
@@ -51,12 +53,16 @@ class AdminUserServiceTest {
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
+    @Mock
+    private WarehouseClient warehouseClient;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private AdminUserService adminUserService;
 
     @BeforeEach
     void setUp() {
-        adminUserService = new AdminUserService(userRepository, refreshTokenRepository, passwordEncoder, CLOCK);
+        adminUserService = new AdminUserService(userRepository, refreshTokenRepository, passwordEncoder, CLOCK,
+                warehouseClient);
     }
 
     // 정상 케이스
@@ -76,6 +82,11 @@ class AdminUserServiceTest {
         );
     }
 
+    private void givenBranch(String code, String name) {
+        given(warehouseClient.find(code)).willReturn(Optional.of(
+                new WarehouseInfo(code, name, "BRANCH", true)));
+    }
+
 
     @Nested
     @DisplayName("createUser")
@@ -84,12 +95,13 @@ class AdminUserServiceTest {
         @Test
         @DisplayName("성공: PENDING 상태로 저장되고 암호화된 임시 비밀번호를 반환한다.")
         void 사용자_등록_성공() {
+            givenBranch("WH-BR-001", "서울 강남지점");
             CreateUserResponse response = adminUserService.createUser(branchStaffRequest());
 
-            // ArgumentCaptor: 객체를 만들어 repo.save()에 넘기기만 한다.
+            // ArgumentCaptor: 객체를 만들어 repo.saveAndFlush()에 넘기기만 한다.
             //      repo가 가짜라서 저장된 걸 다시 꺼내볼 수가 없었는데, save에 넘어간 객체를 꺼낼 수 있다.
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
+            verify(userRepository).saveAndFlush(captor.capture());
             User saved = captor.getValue();
 
             assertThat(saved.getEmployeeNumber()).isEqualTo("BR010");
@@ -114,7 +126,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(CommonErrorCode.FORBIDDEN);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -127,7 +139,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.ROLE_TENANCY_MISMATCH);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -140,7 +152,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.ROLE_TENANCY_MISMATCH);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -153,7 +165,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(CommonErrorCode.VALIDATION_ERROR);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -169,7 +181,7 @@ class AdminUserServiceTest {
                     .isEqualTo(UserErrorCode.DUPLICATE_EMPLOYEE_NUMBER);
 
             verify(userRepository, never()).existsByEmail(any());
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -184,7 +196,7 @@ class AdminUserServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(UserErrorCode.DUPLICATE_EMAIL);
 
-            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -195,7 +207,7 @@ class AdminUserServiceTest {
             adminUserService.createUser(req);
 
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
+            verify(userRepository).saveAndFlush(captor.capture());
             User saved = captor.getValue();
 
             assertThat(saved.getRole()).isEqualTo(Role.HQ_STAFF);
@@ -206,6 +218,7 @@ class AdminUserServiceTest {
         @Test
         @DisplayName("성공: 사번에 공백이 있다면 제거하고, 이메일에 대문자가 있어도 소문자로 저장된다.")
         void 사번_공백_제거와_이메일은_소문자_저장() {
+            givenBranch("WH-BR-001", "서울 강남지점");
             CreateUserRequest req = new CreateUserRequest(
                     " BR010 ", "김지점", "BR010@HyundaiParts.COM",
                     Role.BRANCH_STAFF, "WH-BR-001", "서울 강남지점", "주임",
@@ -215,7 +228,7 @@ class AdminUserServiceTest {
             adminUserService.createUser(req);
 
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
+            verify(userRepository).saveAndFlush(captor.capture());
             User saved = captor.getValue();
 
             assertThat(saved.getEmployeeNumber()).isEqualTo("BR010");
@@ -228,10 +241,81 @@ class AdminUserServiceTest {
         @Test
         @DisplayName("성공: 임시 비밀번호는 매번 다르게 발급된다.")
         void 임시_비밀번호는_매번_다르다() {
+            givenBranch("WH-BR-001", "서울 강남지점");
             CreateUserResponse req1 = adminUserService.createUser(branchStaffRequest());
             CreateUserResponse req2 = adminUserService.createUser(branchStaffRequest());
 
             assertThat(req1.temporaryPassword()).isNotEqualTo(req2.temporaryPassword());
+        }
+
+        @Test
+        @DisplayName("실패: 동시 등록으로 사번 unique 제약에 걸리면 DUPLICATE_EMPLOYEE_NUMBER 예외로 변환한다")
+        void 동시_등록_사번_제약_위반() {
+            givenBranch("WH-BR-001", "서울 강남지점");
+            given(userRepository.saveAndFlush(any(User.class))).willThrow(new DataIntegrityViolationException(
+                    "unique violation",
+                    new RuntimeException("duplicate key value violates unique constraint \"uk_users_employee_number\"")));
+
+            assertThatThrownBy(() -> adminUserService.createUser(branchStaffRequest()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.DUPLICATE_EMPLOYEE_NUMBER);
+        }
+
+        @Test
+        @DisplayName("실패: 동시 등록으로 이메일 unique 제약에 걸리면 DUPLICATE_EMAIL 예외로 변환한다")
+        void 동시_등록_이메일_제약_위반() {
+            givenBranch("WH-BR-001", "서울 강남지점");
+            given(userRepository.saveAndFlush(any(User.class))).willThrow(new DataIntegrityViolationException(
+                    "unique violation",
+                    new RuntimeException("duplicate key value violates unique constraint \"uk_users_email\"")));
+
+            assertThatThrownBy(() -> adminUserService.createUser(branchStaffRequest()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.DUPLICATE_EMAIL);
+        }
+
+        @Test
+        @DisplayName("실패: 없는 지점 코드면 BRANCH_NOT_FOUND")
+        void 없는_지점_코드() {
+            given(warehouseClient.find("WH-BR-001")).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> adminUserService.createUser(branchStaffRequest()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.BRANCH_NOT_FOUND);
+
+            verify(userRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("실패: 지점이 아닌 본사 창고 코드면 NOT_BRANCH")
+        void 본사_창고_코드() {
+            given(warehouseClient.find("WH-HQ-001")).willReturn(Optional.of(
+                    new WarehouseInfo("WH-HQ-001", "서울 창고", "HQ", true)));
+
+            assertThatThrownBy(() -> adminUserService.createUser(
+                    request(Role.BRANCH_STAFF, "WH-HQ-001", "서울 창고")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.NOT_BRANCH);
+
+            verify(userRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("실패: 폐점한 지점이면 INACTIVE_BRANCH")
+        void 폐점한_지점() {
+            given(warehouseClient.find("WH-BR-001")).willReturn(Optional.of(
+                    new WarehouseInfo("WH-BR-001", "서울 강남지점", "BRANCH", false)));
+
+            assertThatThrownBy(() -> adminUserService.createUser(branchStaffRequest()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.INACTIVE_BRANCH);
+
+            verify(userRepository, never()).saveAndFlush(any());
         }
     }
 
@@ -396,18 +480,19 @@ class AdminUserServiceTest {
         @Test
         @DisplayName("성공: 다른 지점의 점장으로 바꾸면 역할·소속·근무 환경·수정 시각이 바뀐다")
         void 지점_이동_성공() {
+            givenBranch("WH-BR-002", "서울 서초지점");
             User user = branchStaff();
             given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
             given(userRepository.existsByEmail("new@hyundaiparts.com")).willReturn(false);
 
             AdminUserDetailResponse response = adminUserService.updateUser(EMPLOYEE_NUMBER,
-                    request("NEW@HyundaiParts.com", Role.BRANCH_MANAGER, "WH-BR-002", " 서울 서초지점 "));
+                    request("NEW@HyundaiParts.com", Role.BRANCH_MANAGER, "WH-BR-002", "잘못된 이름"));
 
             assertThat(user.getEmail()).isEqualTo("new@hyundaiparts.com");          // 소문자
             assertThat(user.getRole()).isEqualTo(Role.BRANCH_MANAGER);
             assertThat(user.getTenancyType()).isEqualTo(TenancyType.BRANCH);
             assertThat(user.getTenancyCode()).isEqualTo("WH-BR-002");
-            assertThat(user.getTenancyName()).isEqualTo("서울 서초지점");            // 공백 제거
+            assertThat(user.getTenancyName()).isEqualTo("서울 서초지점");            // Inventory 이름
             assertThat(user.getPosition()).isEqualTo("점장");
             assertThat(user.getWorkContext()).isEqualTo(WorkContext.MOBILE);
             assertThat(user.getCreatedAt()).isEqualTo(CREATED_AT);                  // 생성 시각은 그대로
@@ -536,6 +621,7 @@ class AdminUserServiceTest {
         @Test
         @DisplayName("성공: 역할·소속이 바뀌면 refresh 토큰을 모두 폐기한다")
         void 권한_변경시_토큰_폐기() {
+            givenBranch("WH-BR-002", "서울 서초지점");
             User user = branchStaff();
             given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
 
@@ -556,6 +642,24 @@ class AdminUserServiceTest {
                     user.getTenancyCode(), user.getTenancyName(), user.getWorkContext()));
 
             verify(refreshTokenRepository, never()).deleteAll(any());
+            verifyNoInteractions(warehouseClient);
+        }
+
+        @Test
+        @DisplayName("실패: 폐점한 지점으로 옮기면 INACTIVE_BRANCH, 소속은 바뀌지 않는다")
+        void 폐점한_지점으로_이동() {
+            User user = branchStaff();
+            given(userRepository.findByEmployeeNumber(EMPLOYEE_NUMBER)).willReturn(Optional.of(user));
+            given(warehouseClient.find("WH-BR-002")).willReturn(Optional.of(
+                    new WarehouseInfo("WH-BR-002", "서울 서초지점", "BRANCH", false)));
+
+            assertThatThrownBy(() -> adminUserService.updateUser(EMPLOYEE_NUMBER,
+                    request("br001@hyundaiparts.com", Role.BRANCH_STAFF, "WH-BR-002", "서울 서초지점")))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(UserErrorCode.INACTIVE_BRANCH);
+
+            assertThat(user.getTenancyCode()).isEqualTo("WH-BR-001");
         }
     }
 

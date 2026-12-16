@@ -18,11 +18,11 @@ public record AppLoginResponse(
     public static AppLoginResponse from(LoginResult result) {
         IssuedTokens tokens = result.tokens();
         return AppLoginResponse.builder()
-                .accessToken(tokens.accessToken())
-                .refreshToken(tokens.refreshToken())
-                .tokenType("Bearer")
-                .expiresIn(tokens.expiresIn())
-                .refreshExpiresIn(tokens.refreshExpiresIn())
+                .accessToken(tokens != null ? tokens.accessToken() : null)
+                .refreshToken(tokens != null ? tokens.refreshToken() : null)
+                .tokenType(tokens != null ? "Bearer" : null)
+                .expiresIn(tokens != null ? tokens.expiresIn() : 0)
+                .refreshExpiresIn(tokens != null ? tokens.refreshExpiresIn() : 0)
                 .passwordChangeRequired(result.user().isPasswordChangeRequired())
                 .user(LoginResponse.from(result.user()))
                 .build();

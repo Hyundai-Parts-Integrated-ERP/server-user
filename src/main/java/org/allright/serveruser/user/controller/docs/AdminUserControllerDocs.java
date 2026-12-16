@@ -27,7 +27,8 @@ public interface AdminUserControllerDocs {
                     - `ADMIN` 역할만 호출할 수 있으며, `ADMIN` 역할의 사용자는 등록할 수 없음
                     - 소속 유형(`tenancyType`)은 `role`로 결정되므로 요청에 보내지 않음
                       - 본사 역할(`HQ_MANAGER`, `HQ_STAFF`): `tenancyCode`는 `HQ`여야 하며 `tenancyName`은 무시되고 `HQ`로 저장됨
-                      - 지점 역할(`BRANCH_MANAGER`, `BRANCH_STAFF`): `tenancyCode`는 지점 코드(`HQ` 불가)이고 `tenancyName`은 필수임
+                      - 지점 역할(`BRANCH_MANAGER`, `BRANCH_STAFF`): `tenancyCode`는 Inventory에 등록된 영업 중인 지점 코드여야 함
+                        - `tenancyName`은 필수지만, 보낸 값 대신 Inventory에 등록된 이름으로 저장됨
                     - 사번은 앞뒤 공백을 제거하고, 이메일은 앞뒤 공백 제거 후 소문자로 저장함
                     - 등록된 사용자는 `PENDING` 상태이며, 첫 로그인 후 비밀번호를 변경하면 `ACTIVE`가 됨
                     - 응답의 `temporaryPassword`는 이때 한 번만 확인할 수 있으므로 사용자에게 바로 전달해야 함
@@ -46,6 +47,8 @@ public interface AdminUserControllerDocs {
                     description = """
                             - `VALIDATION_ERROR`: 필수 값이 비어 있거나, 길이·이메일 형식이 맞지 않거나, 지점 역할인데 `tenancyName`이 없거나, JSON 형식이 잘못된 경우 (`role`·`workContext`에 없는 값을 보낸 경우 포함)
                             - `ROLE_TENANCY_MISMATCH`: 본사 역할인데 `tenancyCode`가 `HQ`가 아니거나, 지점 역할인데 `tenancyCode`가 `HQ`인 경우
+                            - `NOT_BRANCH`: 지점 역할인데 `tenancyCode`가 본사 창고 코드인 경우
+                            - `INACTIVE_BRANCH`: 폐점한 지점인 경우
                             """,
                     content = @Content(
                             mediaType = JSON,
@@ -77,7 +80,21 @@ public interface AdminUserControllerDocs {
                                                 "message": "역할과 소속이 일치하지 않습니다.",
                                                 "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                             }
-                                            """)
+                                            """),
+                                    @ExampleObject(name = "NOT_BRANCH", value = """
+                                        {
+                                            "code": "NOT_BRANCH",
+                                            "message": "지점 코드가 아닙니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """),
+                                    @ExampleObject(name = "INACTIVE_BRANCH", value = """
+                                        {
+                                            "code": "INACTIVE_BRANCH",
+                                            "message": "사용되지 않는 지점입니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """)
                             })),
 
             @ApiResponse(
@@ -90,6 +107,20 @@ public interface AdminUserControllerDocs {
                                     {
                                         "code": "FORBIDDEN",
                                         "message": "접근 권한이 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "- `BRANCH_NOT_FOUND`: 지점 코드가 존재하지 않는 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "BRANCH_NOT_FOUND", value = """
+                                    {
+                                        "code": "BRANCH_NOT_FOUND",
+                                        "message": "지점을 찾을 수 없습니다.",
                                         "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                     }
                                     """))),
@@ -118,7 +149,21 @@ public interface AdminUserControllerDocs {
                                                 "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                             }
                                             """)
-                            }))
+                            })),
+
+            @ApiResponse(
+                    responseCode = "503",
+                    description = "- `UPSTREAM_UNAVAILABLE`: 지점을 확인하는 Inventory 서비스에 연결할 수 없는 경우 (지점 역할을 등록할 때만 발생)",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UPSTREAM_UNAVAILABLE", value = """
+                                    {
+                                        "code": "UPSTREAM_UNAVAILABLE",
+                                        "message": "연동 서비스에 일시적으로 연결할 수 없습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
     })
     CreateUserResponse createUser(CreateUserRequest req);
 
@@ -273,13 +318,15 @@ public interface AdminUserControllerDocs {
             description = """
                 어드민이 사용자의 기본 정보와 역할·소속을 수정함
                 - `ADMIN` 역할만 호출할 수 있음
-                - 모든 항목을 함께 보내며, 보낸 값으로 전체를 교체함 (`position`, `workContext`는 비우면 `null`로 저장)
+                - 모든 항목을 함께 보내며, 보낸 값으로 전체를 교체함 (`position`은 비우면 `null`로 저장)
                 - 수정할 수 없는 항목: 사번, 상태, 비밀번호 (상태·비밀번호는 별도 API)
                 - `ADMIN` 계정은 수정할 수 없고, 다른 사용자를 `ADMIN` 역할로 바꿀 수도 없음
                 - 소속 유형(`tenancyType`)은 `role`로 결정되므로 요청에 보내지 않음
                   - 본사 역할(`HQ_MANAGER`, `HQ_STAFF`): `tenancyCode`는 `HQ`여야 하며, `tenancyName`은 무시되고 `HQ`로 저장됨
                   - 지점 역할(`BRANCH_MANAGER`, `BRANCH_STAFF`): `tenancyCode`는 지점 코드(`HQ` 불가)
-                - `tenancyCode`와 `tenancyName`은 창고 목록에서 선택한 지점의 코드와 이름을 함께 보내야 함 (서버는 둘이 서로 맞는지 확인하지 않음)
+                    - 소속 지점을 바꾸면 Inventory에서 영업 중인 지점인지 확인하고, `tenancyName`은 보낸 값 대신 Inventory에 등록된 이름으로 저장함
+                    - 소속 지점이 그대로면 확인하지 않고 기존 이름을 유지함 (폐점한 지점의 사용자도 수정 가능)
+                - `tenancyName`은 저장에 쓰이지 않지만 필수 값이므로 비워 보낼 수 없음
                 - 이메일은 앞뒤 공백 제거 후 소문자로 저장하며, 다른 사용자가 쓰는 이메일이면 수정할 수 없음
                 - 액세스 토큰 검증은 Gateway에서 처리하며, 역할은 Gateway가 `X-User-Role` 헤더로 전달함
                 """)
@@ -296,6 +343,8 @@ public interface AdminUserControllerDocs {
                     description = """
                         - `VALIDATION_ERROR`: 필수 값이 비어 있거나, 길이·이메일 형식이 맞지 않거나, JSON 형식이 잘못된 경우 (`role`·`workContext`에 없는 값을 보낸 경우 포함)
                         - `ROLE_TENANCY_MISMATCH`: 본사 역할인데 `tenancyCode`가 `HQ`가 아니거나, 지점 역할인데 `tenancyCode`가 `HQ`인 경우
+                        - `NOT_BRANCH`: 옮기려는 `tenancyCode`가 지점이 아닌 본사 창고 코드인 경우
+                        - `INACTIVE_BRANCH`: 폐점한 지점으로 옮기려는 경우
                         """,
                     content = @Content(
                             mediaType = JSON,
@@ -315,6 +364,20 @@ public interface AdminUserControllerDocs {
                                         {
                                             "code": "ROLE_TENANCY_MISMATCH",
                                             "message": "역할과 소속이 일치하지 않습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """),
+                                    @ExampleObject(name = "NOT_BRANCH", value = """
+                                        {
+                                            "code": "NOT_BRANCH",
+                                            "message": "지점 코드가 아닙니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """),
+                                    @ExampleObject(name = "INACTIVE_BRANCH", value = """
+                                        {
+                                            "code": "INACTIVE_BRANCH",
+                                            "message": "사용되지 않는 지점입니다.",
                                             "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                         }
                                         """)
@@ -348,17 +411,29 @@ public interface AdminUserControllerDocs {
 
             @ApiResponse(
                     responseCode = "404",
-                    description = "- `USER_NOT_FOUND`: 해당 사번의 사용자가 없는 경우",
+                    description = """
+                        - `USER_NOT_FOUND`: 해당 사번의 사용자가 없는 경우
+                        - `BRANCH_NOT_FOUND`: 옮기려는 지점 코드가 존재하지 않는 경우
+                        """,
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = ErrorResponse.class),
-                            examples = @ExampleObject(name = "USER_NOT_FOUND", value = """
-                                {
-                                    "code": "USER_NOT_FOUND",
-                                    "message": "사용자를 찾을 수 없습니다.",
-                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                }
-                                """))),
+                            examples = {
+                                    @ExampleObject(name = "USER_NOT_FOUND", value = """
+                                        {
+                                            "code": "USER_NOT_FOUND",
+                                            "message": "사용자를 찾을 수 없습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """),
+                                    @ExampleObject(name = "BRANCH_NOT_FOUND", value = """
+                                        {
+                                            "code": "BRANCH_NOT_FOUND",
+                                            "message": "지점을 찾을 수 없습니다.",
+                                            "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                        }
+                                        """)
+                            })),
 
             @ApiResponse(
                     responseCode = "409",
@@ -370,6 +445,19 @@ public interface AdminUserControllerDocs {
                                 {
                                     "code": "DUPLICATE_EMAIL",
                                     "message": "이미 존재하는 이메일입니다.",
+                                    "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                }
+                                """))),
+            @ApiResponse(
+                    responseCode = "503",
+                    description = "- `UPSTREAM_UNAVAILABLE`: 지점을 확인하는 Inventory 서비스에 연결할 수 없는 경우 (소속 지점을 바꿀 때만 발생)",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "UPSTREAM_UNAVAILABLE", value = """
+                                {
+                                    "code": "UPSTREAM_UNAVAILABLE",
+                                    "message": "연동 서비스에 일시적으로 연결할 수 없습니다.",
                                     "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
                                 }
                                 """)))

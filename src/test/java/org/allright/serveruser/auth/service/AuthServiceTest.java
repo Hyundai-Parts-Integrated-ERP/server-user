@@ -1,13 +1,16 @@
 package org.allright.serveruser.auth.service;
 
 import io.jsonwebtoken.Claims;
+import org.allright.serveruser.auth.dto.InitialPasswordRequest;
 import org.allright.serveruser.auth.dto.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
+import org.allright.serveruser.global.exception.ErrorCode;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.jwt.JwtProvider;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
+import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.user.repository.LoginHistoryRepository;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;
@@ -35,10 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * AuthService 단위 테스트.
@@ -171,17 +171,19 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("PENDING 사용자도 로그인할 수 있고, 비밀번호 변경이 필요하다")
-        void PENDING_사용자는_로그인_할_수_있고_비밀번호_변경이_필요하다() {
-            when(userRepository.findByEmployeeNumber("HQ001"))
-                    .thenReturn(Optional.of(user("HQ001", UserStatus.PENDING)));
+        @DisplayName("PENDING 사용자는 로그인해도 토큰을 받지 못하고, 토큰과 로그인 이력을 저장하지 않는다")
+        void PENDING_사용자_토큰_미발급() {
+            User user = user("HQ001", UserStatus.PENDING);
+            when(userRepository.findByEmployeeNumber("HQ001")).thenReturn(Optional.of(user));
 
             LoginResult result = authService
                     .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
 
-            assertThat(result.tokens().accessToken()).isNotBlank();
+            assertThat(result.tokens()).isNull();
             assertThat(result.user().isPasswordChangeRequired()).isTrue();
-            assertThat(result.user().getStatus()).isEqualTo(UserStatus.PENDING);
+            assertThat(user.getLastLoginAt()).isNull();
+            verifyNoInteractions(refreshTokenRepository);
+            verifyNoInteractions(loginHistoryRepository);
         }
 
         @Test
@@ -436,6 +438,24 @@ class AuthServiceTest {
             verify(refreshTokenRepository).deleteAll("HQ001");
             verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
         }
+
+        @Test
+        @DisplayName("PENDING 사용자는 PASSWORD_CHANGE_REQUIRED 예외가 발생하고 모든 기기의 토큰을 삭제한다")
+        void PENDING_사용자_재발급_거부() {
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+                    .thenReturn(Optional.of(refreshToken));
+            when(userRepository.findByEmployeeNumber("HQ001"))
+                    .thenReturn(Optional.of(user("HQ001", UserStatus.PENDING)));
+
+            assertThatThrownBy(() -> authService.refresh(refreshToken, ClientType.WEB))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
+
+            verify(refreshTokenRepository).deleteAll("HQ001");
+            verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
+        }
     }
 
     // 로그아웃
@@ -473,6 +493,120 @@ class AuthServiceTest {
                     .doesNotThrowAnyException();
 
             verifyNoInteractions(refreshTokenRepository);
+        }
+    }
+
+    @Nested
+    @DisplayName("초기 비밀번호 변경")
+    class ChangeInitialPassword {
+
+        private static final String NEW_PASSWORD = "newPass5678";
+
+        @Test
+        @DisplayName("성공: 새 비밀번호를 암호화해 저장하고 ACTIVE로 바꾸며, refresh 토큰을 모두 폐기한다")
+        void 변경_성공() {
+            User user = user("BR001", UserStatus.PENDING);
+            when(userRepository.findByEmployeeNumber("BR001")).thenReturn(Optional.of(user));
+
+            authService.changeInitialPassword(
+                    new InitialPasswordRequest("BR001", RAW_PASSWORD, NEW_PASSWORD));
+
+            // 평문이 아니라 해시로 저장되었는지
+            assertThat(user.getPassword()).isNotEqualTo(NEW_PASSWORD);
+            assertThat(passwordEncoder.matches(NEW_PASSWORD, user.getPassword())).isTrue();
+
+            assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(user.getPasswordChangedAt()).isEqualTo(NOW);
+
+            // 기존 토큰만 폐기하고 새 토큰은 발급하지 않는다
+            verify(refreshTokenRepository).deleteAll("BR001");
+            verifyNoMoreInteractions(refreshTokenRepository);
+        }
+
+        @Test
+        @DisplayName("실패: 없는 사번이면 INVALID_CREDENTIALS 예외가 발생한다 (계정 존재 여부를 노출하지 않음)")
+        void 없는_사번() {
+            when(userRepository.findByEmployeeNumber("NOBODY")).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> authService.changeInitialPassword(
+                    new InitialPasswordRequest("NOBODY", RAW_PASSWORD, NEW_PASSWORD)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.INVALID_CREDENTIALS);
+
+            verifyNoInteractions(refreshTokenRepository);
+        }
+
+        @Test
+        @DisplayName("실패: 임시 비밀번호가 틀리면 INVALID_CREDENTIALS 예외가 발생한다")
+        void 틀린_임시_비밀번호() {
+            assertRejected(UserStatus.PENDING, "wrong-password", NEW_PASSWORD,
+                    AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        @Test
+        @DisplayName("실패: 정지된 계정은 ACCOUNT_SUSPENDED 예외가 발생한다")
+        void 정지된_계정() {
+            assertRejected(UserStatus.SUSPENDED, RAW_PASSWORD, NEW_PASSWORD,
+                    AuthErrorCode.ACCOUNT_SUSPENDED);
+        }
+
+        @Test
+        @DisplayName("실패: 정지된 계정이라도 비밀번호가 틀리면 INVALID_CREDENTIALS가 먼저 나온다 (정지 여부를 노출하지 않음)")
+        void 정지된_계정이_비밀번호가_틀릴_경우() {
+            assertRejected(UserStatus.SUSPENDED, "wrong-password", NEW_PASSWORD,
+                    AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        @Test
+        @DisplayName("실패: 이미 ACTIVE인 계정은 PASSWORD_CHANGE_NOT_REQUIRED 예외가 발생한다")
+        void ACTIVE_계정() {
+            assertRejected(UserStatus.ACTIVE, RAW_PASSWORD, NEW_PASSWORD,
+                    AuthErrorCode.PASSWORD_CHANGE_NOT_REQUIRED);
+        }
+
+        @Test
+        @DisplayName("실패: 새 비밀번호가 임시 비밀번호와 같으면 SAME_AS_CURRENT_PASSWORD 예외가 발생한다")
+        void 같은_비밀번호() {
+            assertRejected(UserStatus.PENDING, RAW_PASSWORD, RAW_PASSWORD,
+                    UserErrorCode.SAME_AS_CURRENT_PASSWORD);
+        }
+
+        /** 요청이 거부되고 비밀번호·상태·토큰이 그대로인지 확인 */
+        private void assertRejected(UserStatus status, String currentPassword, String newPassword,
+                                    ErrorCode expected) {
+            User user = user("BR001", status);
+            String originalPassword = user.getPassword();
+            when(userRepository.findByEmployeeNumber("BR001")).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> authService.changeInitialPassword(
+                    new InitialPasswordRequest("BR001", currentPassword, newPassword)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(expected);
+
+            assertThat(user.getPassword()).isEqualTo(originalPassword);
+            assertThat(user.getStatus()).isEqualTo(status);
+            verifyNoInteractions(refreshTokenRepository);
+        }
+
+        @Test
+        @DisplayName("성공: 토큰을 받지 못한 PENDING 사용자가 비밀번호를 바꾸면 새 비밀번호로 로그인해 토큰을 받는다")
+        void 변경_후_로그인() {
+            when(userRepository.findByEmployeeNumber("BR001"))
+                    .thenReturn(Optional.of(user("BR001", UserStatus.PENDING)));
+
+            LoginResult before = authService
+                    .login(new LoginRequest("BR001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
+            assertThat(before.tokens()).isNull();
+
+            authService.changeInitialPassword(
+                    new InitialPasswordRequest("BR001", RAW_PASSWORD, NEW_PASSWORD));
+
+            LoginResult after = authService
+                    .login(new LoginRequest("BR001", NEW_PASSWORD), ClientType.WEB, USER_AGENT);
+            assertThat(after.tokens().accessToken()).isNotBlank();
+            assertThat(after.user().isPasswordChangeRequired()).isFalse();
         }
     }
 }
