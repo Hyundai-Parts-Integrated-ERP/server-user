@@ -55,22 +55,24 @@ class JwtProviderTest {
     }
 
     @Test
-    @DisplayName("refresh 토큰에는 사번, type=refresh, id, client가 담긴다")
+    @DisplayName("refresh 토큰에는 사번, type=refresh, id, client, 세션 ID가 담긴다")
     void refresh_토큰_생성() {
-        String token = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+        String token = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, "session-1");
 
         Claims claims = jwtProvider.parseClaims(token);
 
         assertThat(claims.getSubject()).isEqualTo("HQ001");
         assertThat(claims.getId()).isNotBlank();
         assertThat(jwtProvider.isRefreshToken(claims)).isTrue();
+        assertThat(jwtProvider.getClientType(claims)).isEqualTo(ClientType.WEB);
+        assertThat(jwtProvider.getSessionId(claims)).isEqualTo("session-1");
     }
 
     @Test
     @DisplayName("같은 사용자라도 refresh 토큰은 매번 다르게 발급된다")
     void refresh_토큰_재발급() {
-        String first = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
-        String second = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+        String first = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, "session-1");
+        String second = jwtProvider.createRefreshToken("HQ001", ClientType.WEB, "session-1");
 
         assertThat(first).isNotEqualTo(second);
     }
