@@ -1,6 +1,7 @@
 package org.allright.serveruser.auth.controller;
 
 import jakarta.servlet.http.Cookie;
+import org.allright.serveruser.auth.dto.InitialPasswordRequest;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
 import org.allright.serveruser.global.config.SecurityConfig;
 import org.allright.serveruser.auth.dto.LoginRequest;
@@ -14,6 +15,8 @@ import org.allright.serveruser.auth.service.dto.LoginResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -25,13 +28,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * AuthController 테스트.
@@ -375,6 +374,65 @@ class AuthControllerTest {
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
             verifyNoInteractions(authService);
+        }
+    }
+
+    @Nested
+    @DisplayName("초기 비밀번호 변경")
+    class ChangeInitialPassword {
+
+        private static final String URL = "/api/v1/user/auth/initial-password";
+
+        @Test
+        @DisplayName("POST /initial-password 인증 헤더 없이 호출할 수 있고, 성공 시 본문과 쿠키 없이 204를 응답한다")
+        void 변경_성공() throws Exception {
+            mockMvc.perform(post(URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"employeeNumber": "BR001", "currentPassword": "temp1234", "newPassword": "newPass5678"}
+                                    """))
+                    .andExpect(status().isNoContent())
+                    .andExpect(content().string(""))
+                    .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+
+            verify(authService).changeInitialPassword(
+                    new InitialPasswordRequest("BR001", "temp1234", "newPass5678"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "employeeNumber,  '',    temp1234, newPass5678",
+                "currentPassword, BR001, '',       newPass5678",
+                "newPassword,     BR001, temp1234, short"
+        })
+        @DisplayName("POST /initial-password 입력값이 잘못되면 400 VALIDATION_ERROR를 응답하고 서비스를 호출하지 않는다")
+        void 잘못된_입력값(String field, String employeeNumber, String currentPassword, String newPassword)
+                throws Exception {
+            mockMvc.perform(post(URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"employeeNumber": "%s", "currentPassword": "%s", "newPassword": "%s"}
+                                    """.formatted(employeeNumber, currentPassword, newPassword)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.errors[0].field").value(field));
+
+            verifyNoInteractions(authService);
+        }
+
+        @Test
+        @DisplayName("POST /initial-password PENDING이 아닌 계정이면 409 PASSWORD_CHANGE_NOT_REQUIRED를 응답한다")
+        void PENDING이_아닌_계정() throws Exception {
+            doThrow(new BusinessException(AuthErrorCode.PASSWORD_CHANGE_NOT_REQUIRED))
+                    .when(authService).changeInitialPassword(any());
+
+            mockMvc.perform(post(URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"employeeNumber": "BR001", "currentPassword": "temp1234", "newPassword": "newPass5678"}
+                                    """))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_NOT_REQUIRED"));
         }
     }
 }

@@ -10,12 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.allright.serveruser.auth.dto.AppLoginResponse;
-import org.allright.serveruser.auth.dto.AppTokenResponse;
-import org.allright.serveruser.auth.dto.LoginRequest;
-import org.allright.serveruser.auth.dto.RefreshRequest;
-import org.allright.serveruser.auth.dto.WebLoginResponse;
-import org.allright.serveruser.auth.dto.WebTokenResponse;
+import org.allright.serveruser.auth.dto.*;
 import org.allright.serveruser.global.exception.ErrorResponse;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -319,4 +314,93 @@ public interface AuthControllerDocs {
                                     """)))
     })
     void appLogout(RefreshRequest req);
+
+    // Web, App 공통
+
+    @Operation(summary = "[공통] 초기 비밀번호 변경",
+            description = """
+                    임시 비밀번호를 받은 사용자(`PENDING`)가 로그인하지 않고 새 비밀번호로 변경함
+                    - Web과 App이 같은 API를 사용하며, 액세스 토큰이 필요 없음
+                    - `currentPassword`에는 관리자에게 받은 임시 비밀번호를 보냄
+                    - 성공하면 계정이 `ACTIVE`로 바뀌며, 토큰은 발급하지 않으므로 새 비밀번호로 다시 로그인해야 함
+                    - 이미 `ACTIVE`인 사용자는 로그인 후 `PATCH /api/v1/user/users/me/password`를 사용해야 함
+                    - 사번이 없는 경우와 비밀번호가 틀린 경우는 보안상 같은 에러(`INVALID_CREDENTIALS`)로 응답함
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "204",
+                    description = "변경 성공 (본문 없음)"),
+
+            @ApiResponse(
+                    responseCode = "400",
+                    description = """
+                            - `VALIDATION_ERROR`: 필수 값이 비어 있거나, 새 비밀번호가 8~64자가 아니거나, JSON 형식이 잘못된 경우
+                            - `SAME_AS_CURRENT_PASSWORD`: 새 비밀번호가 임시 비밀번호와 같은 경우
+                            """,
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                            {
+                                                "code": "VALIDATION_ERROR",
+                                                "message": "입력값을 확인해 주세요.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47",
+                                                "errors": [
+                                                    { "field": "newPassword", "reason": "크기가 8에서 64 사이여야 합니다" }
+                                                ]
+                                            }
+                                            """),
+                                    @ExampleObject(name = "SAME_AS_CURRENT_PASSWORD", value = """
+                                            {
+                                                "code": "SAME_AS_CURRENT_PASSWORD",
+                                                "message": "새 비밀번호가 현재 비밀번호와 같습니다.",
+                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                            }
+                                            """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `INVALID_CREDENTIALS`: 사번이 없거나 임시 비밀번호가 틀린 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "INVALID_CREDENTIALS", value = """
+                                    {
+                                        "code": "INVALID_CREDENTIALS",
+                                        "message": "사번 또는 비밀번호가 올바르지 않습니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "- `ACCOUNT_SUSPENDED`: 비밀번호는 맞지만 정지된 계정인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "ACCOUNT_SUSPENDED", value = """
+                                    {
+                                        "code": "ACCOUNT_SUSPENDED",
+                                        "message": "정지된 계정입니다. 관리자에게 문의해주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """))),
+
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "- `PASSWORD_CHANGE_NOT_REQUIRED`: 비밀번호는 맞지만 이미 `ACTIVE`인 계정인 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = @ExampleObject(name = "PASSWORD_CHANGE_NOT_REQUIRED", value = """
+                                    {
+                                        "code": "PASSWORD_CHANGE_NOT_REQUIRED",
+                                        "message": "초기 비밀번호 변경 대상이 아닙니다.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
+    })
+    ResponseEntity<Void> changeInitialPassword(InitialPasswordRequest req);
 }
