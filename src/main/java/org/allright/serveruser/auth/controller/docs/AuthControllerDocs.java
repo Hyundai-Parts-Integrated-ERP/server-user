@@ -28,7 +28,9 @@ public interface AuthControllerDocs {
                     - 액세스 토큰은 응답 본문, 리프레시 토큰은 `Set-Cookie` 헤더(HttpOnly 쿠키)로 내려감
                     - 리프레시 토큰 쿠키는 JS에서 읽을 수 없으며, `/api/v1/user/auth/web` 경로 요청에만 브라우저가 자동으로 붙임
                     - 쿠키를 저장하고 보내려면 요청에 `credentials: 'include'`(axios는 `withCredentials: true`)가 필요함
-                    - 임시 비밀번호를 변경하지 않은 사용자(`PENDING`)는 토큰 없이 403 `PASSWORD_CHANGE_REQUIRED`로 응답하므로, 초기 비밀번호 변경 화면으로 이동해야 함
+                    - 임시 비밀번호를 변경하지 않은 사용자(`PENDING`)는 200으로 응답하지만 토큰을 발급하지 않음 (`passwordChangeRequired`: true, `accessToken`: null)
+                    - 이때 리프레시 토큰 쿠키도 내려주지 않으며, 브라우저에 남아 있던 쿠키는 삭제함
+                    - `passwordChangeRequired`가 true면 토큰을 저장하지 말고 비밀번호 변경 화면으로 이동해, `POST /api/v1/user/auth/initial-password`로 변경한 뒤 다시 로그인해야 함
                     - 사번이 없는 경우와 비밀번호가 틀린 경우는 보안상 같은 에러(`INVALID_CREDENTIALS`)로 응답함
                     """)
     @ApiResponses({
@@ -39,7 +41,43 @@ public interface AuthControllerDocs {
                             schema = @Schema(type = "string")),
                     content = @Content(
                             mediaType = JSON,
-                            schema = @Schema(implementation = WebLoginResponse.class))),
+                            schema = @Schema(implementation = WebLoginResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "ACTIVE", value = """
+                                            {
+                                                "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+                                                "tokenType": "Bearer",
+                                                "expiresIn": 1800,
+                                                "passwordChangeRequired": false,
+                                                "user": {
+                                                    "employeeNumber": "BR001",
+                                                    "name": "이상철",
+                                                    "role": "BRANCH_MANAGER",
+                                                    "tenancyType": "BRANCH",
+                                                    "tenancyCode": "WH-BR-001",
+                                                    "tenancyName": "서울 강남지점",
+                                                    "status": "ACTIVE"
+                                                }
+                                            }
+                                            """),
+                                    @ExampleObject(name = "PENDING", value = """
+                                            {
+                                                "accessToken": null,
+                                                "tokenType": null,
+                                                "expiresIn": 0,
+                                                "passwordChangeRequired": true,
+                                                "user": {
+                                                    "employeeNumber": "BR001",
+                                                    "name": "이상철",
+                                                    "role": "BRANCH_MANAGER",
+                                                    "tenancyType": "BRANCH",
+                                                    "tenancyCode": "WH-BR-001",
+                                                    "tenancyName": "서울 강남지점",
+                                                    "status": "PENDING"
+                                                }
+                                            }
+                                            """)
+                            })),
 
             @ApiResponse(
                     responseCode = "400",
@@ -74,29 +112,17 @@ public interface AuthControllerDocs {
 
             @ApiResponse(
                     responseCode = "403",
-                    description = """
-                            - `ACCOUNT_SUSPENDED`: 비밀번호는 맞지만 정지된 계정인 경우
-                            - `PASSWORD_CHANGE_REQUIRED`: 비밀번호는 맞지만 임시 비밀번호를 아직 변경하지 않은 경우
-                            """,
+                    description = "- `ACCOUNT_SUSPENDED`: 비밀번호는 맞지만 정지된 계정인 경우",
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = ErrorResponse.class),
-                            examples = {
-                                    @ExampleObject(name = "ACCOUNT_SUSPENDED", value = """
-                                            {
-                                                "code": "ACCOUNT_SUSPENDED",
-                                                "message": "정지된 계정입니다. 관리자에게 문의해주세요.",
-                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                            }
-                                            """),
-                                    @ExampleObject(name = "PASSWORD_CHANGE_REQUIRED", value = """
-                                            {
-                                                "code": "PASSWORD_CHANGE_REQUIRED",
-                                                "message": "비밀번호를 변경한 후 로그인해 주세요.",
-                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                            }
-                                            """)
-                            }))
+                            examples = @ExampleObject(name = "ACCOUNT_SUSPENDED", value = """
+                                    {
+                                        "code": "ACCOUNT_SUSPENDED",
+                                        "message": "정지된 계정입니다. 관리자에게 문의해주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
     })
     ResponseEntity<WebLoginResponse> webLogin(
             @Parameter(hidden = true) String userAgent,
@@ -189,7 +215,8 @@ public interface AuthControllerDocs {
             description = """
                     사번과 비밀번호로 로그인하고 액세스·리프레시 토큰을 응답 본문으로 발급함
                     - 리프레시 토큰은 앱의 안전한 저장소에 보관해야 함
-                    - 임시 비밀번호를 변경하지 않은 사용자(`PENDING`)는 토큰 없이 403 `PASSWORD_CHANGE_REQUIRED`로 응답하므로, 초기 비밀번호 변경 화면으로 이동해야 함
+                    - 임시 비밀번호를 변경하지 않은 사용자(`PENDING`)는 200으로 응답하지만 토큰을 발급하지 않음 (`passwordChangeRequired`: true, `accessToken`·`refreshToken`: null)
+                    - `passwordChangeRequired`가 true면 토큰을 저장하지 말고 비밀번호 변경 화면으로 이동해, `POST /api/v1/user/auth/initial-password`로 변경한 뒤 다시 로그인해야 함
                     - 사번이 없는 경우와 비밀번호가 틀린 경우는 보안상 같은 에러(`INVALID_CREDENTIALS`)로 응답함
                     """)
     @ApiResponses({
@@ -198,7 +225,47 @@ public interface AuthControllerDocs {
                     description = "로그인 성공",
                     content = @Content(
                             mediaType = JSON,
-                            schema = @Schema(implementation = AppLoginResponse.class))),
+                            schema = @Schema(implementation = AppLoginResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "ACTIVE", value = """
+                                            {
+                                                "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+                                                "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
+                                                "tokenType": "Bearer",
+                                                "expiresIn": 1800,
+                                                "refreshExpiresIn": 604800,
+                                                "passwordChangeRequired": false,
+                                                "user": {
+                                                    "employeeNumber": "BR001",
+                                                    "name": "이상철",
+                                                    "role": "BRANCH_MANAGER",
+                                                    "tenancyType": "BRANCH",
+                                                    "tenancyCode": "WH-BR-001",
+                                                    "tenancyName": "서울 강남지점",
+                                                    "status": "ACTIVE"
+                                                }
+                                            }
+                                            """),
+                                    @ExampleObject(name = "PENDING", value = """
+                                            {
+                                                "accessToken": null,
+                                                "refreshToken": null,
+                                                "tokenType": null,
+                                                "expiresIn": 0,
+                                                "refreshExpiresIn": 0,
+                                                "passwordChangeRequired": true,
+                                                "user": {
+                                                    "employeeNumber": "BR001",
+                                                    "name": "이상철",
+                                                    "role": "BRANCH_MANAGER",
+                                                    "tenancyType": "BRANCH",
+                                                    "tenancyCode": "WH-BR-001",
+                                                    "tenancyName": "서울 강남지점",
+                                                    "status": "PENDING"
+                                                }
+                                            }
+                                            """)
+                            })),
 
             @ApiResponse(
                     responseCode = "400",
@@ -233,29 +300,17 @@ public interface AuthControllerDocs {
 
             @ApiResponse(
                     responseCode = "403",
-                    description = """
-                            - `ACCOUNT_SUSPENDED`: 비밀번호는 맞지만 정지된 계정인 경우
-                            - `PASSWORD_CHANGE_REQUIRED`: 비밀번호는 맞지만 임시 비밀번호를 아직 변경하지 않은 경우
-                            """,
+                    description = "- `ACCOUNT_SUSPENDED`: 비밀번호는 맞지만 정지된 계정인 경우",
                     content = @Content(
                             mediaType = JSON,
                             schema = @Schema(implementation = ErrorResponse.class),
-                            examples = {
-                                    @ExampleObject(name = "ACCOUNT_SUSPENDED", value = """
-                                            {
-                                                "code": "ACCOUNT_SUSPENDED",
-                                                "message": "정지된 계정입니다. 관리자에게 문의해주세요.",
-                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                            }
-                                            """),
-                                    @ExampleObject(name = "PASSWORD_CHANGE_REQUIRED", value = """
-                                            {
-                                                "code": "PASSWORD_CHANGE_REQUIRED",
-                                                "message": "비밀번호를 변경한 후 로그인해 주세요.",
-                                                "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
-                                            }
-                                            """)
-                            }))
+                            examples = @ExampleObject(name = "ACCOUNT_SUSPENDED", value = """
+                                    {
+                                        "code": "ACCOUNT_SUSPENDED",
+                                        "message": "정지된 계정입니다. 관리자에게 문의해주세요.",
+                                        "traceId": "3f2c8a1e-7b4d-4e9a-9c21-5d6f0b8e1a47"
+                                    }
+                                    """)))
     })
     AppLoginResponse appLogin(@Parameter(hidden = true) String userAgent, LoginRequest req);
 
