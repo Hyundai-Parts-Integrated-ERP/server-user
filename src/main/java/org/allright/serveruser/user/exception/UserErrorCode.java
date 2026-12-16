@@ -31,7 +31,14 @@ public enum UserErrorCode implements ErrorCode {
     ADMIN_NOT_MODIFIABLE(
             HttpStatus.FORBIDDEN, "ADMIN_NOT_MODIFIABLE", "관리자 계정은 수정할 수 없습니다."),
     SUSPENDED_USER_PASSWORD_RESET(
-            HttpStatus.CONFLICT, "SUSPENDED_USER_PASSWORD_RESET", "정지된 사용자는 비밀번호를 재발급할 수 없습니다. 먼저 정지를 해제해 주세요.")
+            HttpStatus.CONFLICT, "SUSPENDED_USER_PASSWORD_RESET", "정지된 사용자는 비밀번호를 재발급할 수 없습니다. 먼저 정지를 해제해 주세요."),
+
+    BRANCH_NOT_FOUND(
+            HttpStatus.NOT_FOUND, "BRANCH_NOT_FOUND", "지점을 찾을 수 없습니다."),
+    INACTIVE_BRANCH(
+            HttpStatus.BAD_REQUEST, "INACTIVE_BRANCH", "사용되지 않는 지점입니다."),
+    NOT_BRANCH(
+            HttpStatus.BAD_REQUEST, "NOT_BRANCH", "지점 코드가 아닙니다.")
 
     ;
 

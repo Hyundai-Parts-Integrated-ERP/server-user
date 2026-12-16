@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;
 import org.allright.serveruser.global.dto.PageResponse;
+import org.allright.serveruser.user.client.WarehouseClient;
+import org.allright.serveruser.user.client.WarehouseInfo;
 import org.allright.serveruser.user.dto.*;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
@@ -55,6 +57,8 @@ public class AdminUserService {
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
+    private final WarehouseClient warehouseClient;
+
     @Transactional
     public CreateUserResponse createUser(CreateUserRequest req) {
 
@@ -79,6 +83,10 @@ public class AdminUserService {
             throw new BusinessException(UserErrorCode.DUPLICATE_EMAIL);
         }
 
+        String tenancyName = tenancyType == TenancyType.HQ
+                ? "HQ"
+                : requireActiveBranchName(req.tenancyCode());
+
         String temporaryPassword = generateTemporaryPassword();
 
         User user = User.builder()
@@ -88,7 +96,7 @@ public class AdminUserService {
                 .encodedPassword(passwordEncoder.encode(temporaryPassword))
                 .tenancyType(tenancyType)
                 .tenancyCode(req.tenancyCode())
-                .tenancyName(tenancyType == TenancyType.HQ ? "HQ" : req.tenancyName())
+                .tenancyName(tenancyName)
                 .role(req.role())
                 .position(req.position())
                 .workContext(req.workContext())
@@ -175,9 +183,14 @@ public class AdminUserService {
             throw new BusinessException(UserErrorCode.ROLE_TENANCY_MISMATCH);
         }
 
-        String tenancyName = req.role().getTenancyType() == TenancyType.HQ
-                ? "HQ"
-                : req.tenancyName().trim();
+        String tenancyName;
+        if (req.role().getTenancyType() == TenancyType.HQ) {
+            tenancyName = "HQ";
+        } else if (user.getTenancyCode().equals(req.tenancyCode())) {
+            tenancyName = user.getTenancyName();
+        } else {
+            tenancyName = requireActiveBranchName(req.tenancyCode());
+        }
 
         // 토큰에 담긴 값이 바뀌는지 수정 전에 확인한다. (role, tenancyCode, workContext)
         boolean tokenClaimsChanged = user.getRole() != req.role()
@@ -315,5 +328,19 @@ public class AdminUserService {
         if (role == Role.ADMIN) {
             throw new BusinessException(UserErrorCode.ADMIN_NOT_MODIFIABLE);
         }
+    }
+
+    private String requireActiveBranchName(String tenancyCode) {
+        WarehouseInfo branch = warehouseClient.find(tenancyCode)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.BRANCH_NOT_FOUND));
+
+        if (!branch.isBranch()) {
+            throw new BusinessException(UserErrorCode.NOT_BRANCH);
+        }
+        if (!branch.active()) {
+            throw new BusinessException(UserErrorCode.INACTIVE_BRANCH);
+        }
+
+        return branch.name();
     }
 }
