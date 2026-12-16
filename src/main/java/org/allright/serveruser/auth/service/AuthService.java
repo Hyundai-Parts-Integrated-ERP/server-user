@@ -59,6 +59,12 @@ public class AuthService {
             throw new BusinessException(AuthErrorCode.ACCOUNT_SUSPENDED);
         }
 
+        // 임시 비밀번호를 변경하지 않은 계정은 토큰 발급 제한
+        if (user.isPasswordChangeRequired()) {
+            log.info("로그인 거부: 비밀번호 변경 필요 employeeNumber={}", user.getEmployeeNumber());
+            throw new BusinessException(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
+        }
+
         OffsetDateTime now = OffsetDateTime.now(clock);
 
         IssuedTokens tokens = issueTokens(user, clientType);
@@ -101,6 +107,13 @@ public class AuthService {
             refreshTokenRepository.deleteAll(employeeNumber);
             log.info("정지 계정의 토큰 재발급 거부 employeeNumber={}", employeeNumber);
             throw new BusinessException(AuthErrorCode.ACCOUNT_SUSPENDED);
+        }
+
+        // 임시 비밀번호를 변경하지 않은 계정은 토큰 발급 제한
+        if (user.isPasswordChangeRequired()) {
+            refreshTokenRepository.deleteAll(employeeNumber);
+            log.info("토큰 재발급 거부: 비밀번호 변경 필요 employeeNumber={}", employeeNumber);
+            throw new BusinessException(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
         }
 
         log.info("토큰 재발급 employeeNumber={} client={}", employeeNumber, clientType);
