@@ -171,17 +171,20 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("PENDING 사용자도 로그인할 수 있고, 비밀번호 변경이 필요하다")
-        void PENDING_사용자는_로그인_할_수_있고_비밀번호_변경이_필요하다() {
-            when(userRepository.findByEmployeeNumber("HQ001"))
-                    .thenReturn(Optional.of(user("HQ001", UserStatus.PENDING)));
+        @DisplayName("PENDING 사용자는 PASSWORD_CHANGE_REQUIRED 예외가 발생하고 토큰과 로그인 이력을 저장하지 않는다")
+        void PENDING_사용자_로그인_거부() {
+            User user = user("HQ001", UserStatus.PENDING);
+            when(userRepository.findByEmployeeNumber("HQ001")).thenReturn(Optional.of(user));
 
-            LoginResult result = authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
+            assertThatThrownBy(() -> authService
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
 
-            assertThat(result.tokens().accessToken()).isNotBlank();
-            assertThat(result.user().isPasswordChangeRequired()).isTrue();
-            assertThat(result.user().getStatus()).isEqualTo(UserStatus.PENDING);
+            assertThat(user.getLastLoginAt()).isNull();
+            verifyNoInteractions(refreshTokenRepository);
+            verifyNoInteractions(loginHistoryRepository);
         }
 
         @Test
@@ -436,6 +439,24 @@ class AuthServiceTest {
             verify(refreshTokenRepository).deleteAll("HQ001");
             verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
         }
+
+        @Test
+        @DisplayName("PENDING 사용자는 PASSWORD_CHANGE_REQUIRED 예외가 발생하고 모든 기기의 토큰을 삭제한다")
+        void PENDING_사용자_재발급_거부() {
+            String refreshToken = jwtProvider.createRefreshToken("HQ001", ClientType.WEB);
+            when(refreshTokenRepository.find("HQ001", ClientType.WEB))
+                    .thenReturn(Optional.of(refreshToken));
+            when(userRepository.findByEmployeeNumber("HQ001"))
+                    .thenReturn(Optional.of(user("HQ001", UserStatus.PENDING)));
+
+            assertThatThrownBy(() -> authService.refresh(refreshToken, ClientType.WEB))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
+
+            verify(refreshTokenRepository).deleteAll("HQ001");
+            verify(refreshTokenRepository, never()).save(anyString(), any(), anyString(), anyLong());
+        }
     }
 
     // 로그아웃
@@ -568,6 +589,25 @@ class AuthServiceTest {
             assertThat(user.getPassword()).isEqualTo(originalPassword);
             assertThat(user.getStatus()).isEqualTo(status);
             verifyNoInteractions(refreshTokenRepository);
+        }
+
+        @Test
+        @DisplayName("성공: 로그인이 거부된 PENDING 사용자가 비밀번호를 바꾸면 새 비밀번호로 로그인할 수 있다")
+        void 변경_후_로그인() {
+            when(userRepository.findByEmployeeNumber("BR001"))
+                    .thenReturn(Optional.of(user("BR001", UserStatus.PENDING)));
+
+            assertThatThrownBy(() -> authService
+                    .login(new LoginRequest("BR001", RAW_PASSWORD), ClientType.WEB, USER_AGENT))
+                    .extracting("errorCode")
+                    .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
+
+            authService.changeInitialPassword(
+                    new InitialPasswordRequest("BR001", RAW_PASSWORD, NEW_PASSWORD));
+
+            LoginResult result = authService
+                    .login(new LoginRequest("BR001", NEW_PASSWORD), ClientType.WEB, USER_AGENT);
+            assertThat(result.tokens().accessToken()).isNotBlank();
         }
     }
 }
