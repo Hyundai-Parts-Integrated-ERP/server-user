@@ -60,7 +60,8 @@ public class JwtProvider {
 
     public String createRefreshToken(
             String employeeNumber,
-            ClientType clientType
+            ClientType clientType,
+            String sessionId
     ) {
         Date now = new Date();
 
@@ -69,6 +70,7 @@ public class JwtProvider {
                 .id(UUID.randomUUID().toString())
                 .claim("type", "refresh")
                 .claim("client", clientType.name())
+                .claim("sid", sessionId)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + refreshTokenValidityMs))
                 .signWith(key)
@@ -103,6 +105,15 @@ public class JwtProvider {
         }
 
         return ClientType.valueOf(client);
+    }
+
+    public String getSessionId(Claims claims) {
+        String sessionId = claims.get("sid", String.class);
+        if (sessionId == null) {
+            throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_INVALID);
+        }
+
+        return sessionId;
     }
 
     public long getAccessTokenValiditySeconds() { return accessTokenValidityMs / 1000; }

@@ -140,4 +140,8 @@ public class User {
         this.status = (passwordChangedAt == null) ? UserStatus.PENDING : UserStatus.ACTIVE;
         this.updatedAt = at;
     }
+
+    public boolean isSuspended() {
+        return this.status == UserStatus.SUSPENDED;
+    }
 }
