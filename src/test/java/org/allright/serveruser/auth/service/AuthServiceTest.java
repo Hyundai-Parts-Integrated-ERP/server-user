@@ -171,17 +171,16 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("PENDING 사용자는 PASSWORD_CHANGE_REQUIRED 예외가 발생하고 토큰과 로그인 이력을 저장하지 않는다")
-        void PENDING_사용자_로그인_거부() {
+        @DisplayName("PENDING 사용자는 로그인해도 토큰을 받지 못하고, 토큰과 로그인 이력을 저장하지 않는다")
+        void PENDING_사용자_토큰_미발급() {
             User user = user("HQ001", UserStatus.PENDING);
             when(userRepository.findByEmployeeNumber("HQ001")).thenReturn(Optional.of(user));
 
-            assertThatThrownBy(() -> authService
-                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT))
-                    .isInstanceOf(BusinessException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
+            LoginResult result = authService
+                    .login(new LoginRequest("HQ001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
 
+            assertThat(result.tokens()).isNull();
+            assertThat(result.user().isPasswordChangeRequired()).isTrue();
             assertThat(user.getLastLoginAt()).isNull();
             verifyNoInteractions(refreshTokenRepository);
             verifyNoInteractions(loginHistoryRepository);
@@ -592,22 +591,22 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("성공: 로그인이 거부된 PENDING 사용자가 비밀번호를 바꾸면 새 비밀번호로 로그인할 수 있다")
+        @DisplayName("성공: 토큰을 받지 못한 PENDING 사용자가 비밀번호를 바꾸면 새 비밀번호로 로그인해 토큰을 받는다")
         void 변경_후_로그인() {
             when(userRepository.findByEmployeeNumber("BR001"))
                     .thenReturn(Optional.of(user("BR001", UserStatus.PENDING)));
 
-            assertThatThrownBy(() -> authService
-                    .login(new LoginRequest("BR001", RAW_PASSWORD), ClientType.WEB, USER_AGENT))
-                    .extracting("errorCode")
-                    .isEqualTo(AuthErrorCode.PASSWORD_CHANGE_REQUIRED);
+            LoginResult before = authService
+                    .login(new LoginRequest("BR001", RAW_PASSWORD), ClientType.WEB, USER_AGENT);
+            assertThat(before.tokens()).isNull();
 
             authService.changeInitialPassword(
                     new InitialPasswordRequest("BR001", RAW_PASSWORD, NEW_PASSWORD));
 
-            LoginResult result = authService
+            LoginResult after = authService
                     .login(new LoginRequest("BR001", NEW_PASSWORD), ClientType.WEB, USER_AGENT);
-            assertThat(result.tokens().accessToken()).isNotBlank();
+            assertThat(after.tokens().accessToken()).isNotBlank();
+            assertThat(after.user().isPasswordChangeRequired()).isFalse();
         }
     }
 }
