@@ -16,6 +16,8 @@ public enum AuthErrorCode implements ErrorCode {
             HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "정지된 계정입니다. 관리자에게 문의해주세요."),
     PASSWORD_CHANGE_NOT_REQUIRED(
             HttpStatus.CONFLICT, "PASSWORD_CHANGE_NOT_REQUIRED", "초기 비밀번호 변경 대상이 아닙니다."),
+    PASSWORD_CHANGE_REQUIRED(
+            HttpStatus.FORBIDDEN, "PASSWORD_CHANGE_REQUIRED", "비밀번호를 변경한 후 로그인해 주세요."),
 
     // 토큰
     TOKEN_EXPIRED(

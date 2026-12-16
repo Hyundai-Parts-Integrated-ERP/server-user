@@ -71,6 +71,20 @@ class AuthControllerTest {
                 .build();
     }
 
+    private static User pendingUser() {
+        return User.builder()
+                .employeeNumber("BR001")
+                .name("한미영")
+                .encodedPassword("encoded-password")
+                .tenancyType(TenancyType.BRANCH)
+                .tenancyCode("WH-BR-001")
+                .tenancyName("서울 강남지점")
+                .role(Role.BRANCH_STAFF)
+                .workContext(WorkContext.DESK)
+                .status(UserStatus.PENDING)
+                .build();
+    }
+
     // ───────── Web ─────────
 
     @Nested
@@ -100,6 +114,25 @@ class AuthControllerTest {
                     .andExpect(jsonPath("$.passwordChangeRequired").value(false))
                     .andExpect(jsonPath("$.user.employeeNumber").value("HQ001"))
                     .andExpect(jsonPath("$.user.role").value("HQ_MANAGER"));
+        }
+
+        @Test
+        @DisplayName("POST /web/login PENDING 사용자는 200이지만 토큰이 없고, 남아 있던 쿠키를 지운다")
+        void PENDING_로그인() throws Exception {
+            when(authService.login(any(LoginRequest.class), eq(ClientType.WEB), any()))
+                    .thenReturn(new LoginResult(null, pendingUser()));
+
+            mockMvc.perform(post(WEB + "/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"employeeNumber": "BR001", "password": "temp1234"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+                            containsString("refreshToken=;"),
+                            containsString("Max-Age=0"))))
+                    .andExpect(jsonPath("$.accessToken").isEmpty())
+                    .andExpect(jsonPath("$.passwordChangeRequired").value(true));
         }
 
         @Test
@@ -297,6 +330,23 @@ class AuthControllerTest {
                     .andExpect(jsonPath("$.refreshExpiresIn").value(604800))
                     .andExpect(jsonPath("$.tokenType").value("Bearer"))
                     .andExpect(jsonPath("$.user.employeeNumber").value("HQ001"));
+        }
+
+        @Test
+        @DisplayName("POST /app/login PENDING 사용자는 200이지만 access·refresh 토큰이 없다")
+        void PENDING_로그인() throws Exception {
+            when(authService.login(any(LoginRequest.class), eq(ClientType.APP), any()))
+                    .thenReturn(new LoginResult(null, pendingUser()));
+
+            mockMvc.perform(post(APP + "/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"employeeNumber": "BR001", "password": "temp1234"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.accessToken").isEmpty())
+                    .andExpect(jsonPath("$.refreshToken").isEmpty())
+                    .andExpect(jsonPath("$.passwordChangeRequired").value(true));
         }
 
         @Test

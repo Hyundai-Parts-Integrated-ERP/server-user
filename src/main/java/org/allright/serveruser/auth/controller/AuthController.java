@@ -34,8 +34,14 @@ public class AuthController implements AuthControllerDocs {
             @Valid @RequestBody LoginRequest req
     ) {
         LoginResult result = authService.login(req, ClientType.WEB, userAgent);
+
+        // PENDING이면 토큰 없음 - 남아 있던 쿠키 삭제
+        String cookie = result.tokens() != null
+                ? refreshCookie(result.tokens())
+                : refreshTokenCookie.expire().toString();
+
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.tokens()))
+                .header(HttpHeaders.SET_COOKIE, cookie)
                 .body(WebLoginResponse.from(result));
     }
 
