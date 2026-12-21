@@ -45,10 +45,10 @@ class PurchaseOrderClientTest {
                         ]
                         """, MediaType.APPLICATION_JSON));
 
-        List<PurchaseOrderActivityInfo> result = purchaseOrderClient.findActivities("HQ001");
+        List<OrderActivityInfo> result = purchaseOrderClient.findActivities("HQ001");
 
         assertThat(result)
-                .extracting(PurchaseOrderActivityInfo::orderType, PurchaseOrderActivityInfo::orderNumber, PurchaseOrderActivityInfo::action)
+                .extracting(OrderActivityInfo::orderType, OrderActivityInfo::orderNumber, OrderActivityInfo::action)
                 .containsExactly(
                         tuple("PO", "PO-2026-0012", "CONFIRMED"),
                         tuple("PO", "PO-2026-0012", "CREATED"));
