@@ -50,4 +50,4 @@ services:
   inventory:
     base-url: ${INVENTORY_SERVICE_URL}
   procurement:
-    base-url: ${PROCUREMENT_SERVICE_URL}
+    base-url: ${PROCUREMENT_SERVICE_URL:http://localhost:8084}
