@@ -15,7 +15,7 @@ import java.util.List;
 public class PurchaseOrderClient {
 
     // List<...>.class 가 필요하지만 없는 문법이므로 ParameterizedTypeReference<> 사용
-    private static final ParameterizedTypeReference<List<PurchaseOrderActivityInfo>> ACTIVITIES
+    private static final ParameterizedTypeReference<List<OrderActivityInfo>> ACTIVITIES
             = new ParameterizedTypeReference<>() {};
 
     private final RestClient restClient;
@@ -31,9 +31,9 @@ public class PurchaseOrderClient {
                 .build();
     }
 
-    public List<PurchaseOrderActivityInfo> findActivities(String employeeNumber) {
+    public List<OrderActivityInfo> findActivities(String employeeNumber) {
         try {
-            List<PurchaseOrderActivityInfo> activities = restClient.get()
+            List<OrderActivityInfo> activities = restClient.get()
                     .uri(uriBuilder -> uriBuilder       // queryParam을 사용하기 위해 빌더 사용
                             .path("/internal/purchase-orders/activities")
                             .queryParam("employeeNumber", employeeNumber)
