@@ -15,7 +15,7 @@ import java.util.List;
 public class PurchaseOrderClient {
 
     // List<...>.class 가 필요하지만 없는 문법이므로 ParameterizedTypeReference<> 사용
-    private static final ParameterizedTypeReference<List<PurchaseOrderHistoryInfo>> HISTORIES
+    private static final ParameterizedTypeReference<List<PurchaseOrderActivityInfo>> ACTIVITIES
             = new ParameterizedTypeReference<>() {};
 
     private final RestClient restClient;
@@ -31,21 +31,21 @@ public class PurchaseOrderClient {
                 .build();
     }
 
-    public List<PurchaseOrderHistoryInfo> findHistories(String employeeNumber) {
+    public List<PurchaseOrderActivityInfo> findActivities(String employeeNumber) {
         try {
-            List<PurchaseOrderHistoryInfo> histories = restClient.get()
+            List<PurchaseOrderActivityInfo> activities = restClient.get()
                     .uri(uriBuilder -> uriBuilder       // queryParam을 사용하기 위해 빌더 사용
-                            .path("/internal/purchase-orders/histories")
-                            .queryParam("performedBy", employeeNumber)
+                            .path("/internal/purchase-orders/activities")
+                            .queryParam("employeeNumber", employeeNumber)
                             .build())
                     .retrieve()
-                    .body(HISTORIES);
+                    .body(ACTIVITIES);
 
-            if (histories == null) {
+            if (activities == null) {
                 throw new BusinessException(CommonErrorCode.UPSTREAM_UNAVAILABLE);
             }
 
-            return histories;
+            return activities;
         } catch (RestClientException e) {
             throw new BusinessException(CommonErrorCode.UPSTREAM_UNAVAILABLE, e);
         }
