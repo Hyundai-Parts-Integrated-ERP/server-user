@@ -1,9 +1,9 @@
 package org.allright.serveruser.user.service;
 
 import org.allright.serveruser.user.domain.*;
-import org.allright.serveruser.user.dto.InternalUserNameResponse;
-import org.allright.serveruser.user.dto.InternalUserResponse;
-import org.allright.serveruser.user.dto.InternalUserSearchRequest;
+import org.allright.serveruser.user.dto.response.InternalUserNameResponse;
+import org.allright.serveruser.user.dto.response.InternalUserResponse;
+import org.allright.serveruser.user.dto.request.InternalUserSearchRequest;
 import org.allright.serveruser.user.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

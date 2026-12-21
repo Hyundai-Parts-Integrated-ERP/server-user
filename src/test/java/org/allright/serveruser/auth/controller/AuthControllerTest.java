@@ -1,10 +1,10 @@
 package org.allright.serveruser.auth.controller;
 
 import jakarta.servlet.http.Cookie;
-import org.allright.serveruser.auth.dto.InitialPasswordRequest;
+import org.allright.serveruser.auth.dto.request.InitialPasswordRequest;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
 import org.allright.serveruser.global.config.SecurityConfig;
-import org.allright.serveruser.auth.dto.LoginRequest;
+import org.allright.serveruser.auth.dto.request.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.user.domain.*;
 import org.allright.serveruser.global.exception.BusinessException;

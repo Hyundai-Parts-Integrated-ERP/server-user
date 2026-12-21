@@ -1,4 +1,4 @@
-package org.allright.serveruser.auth.dto;
+package org.allright.serveruser.auth.dto.response;
 
 import lombok.Builder;
 import org.allright.serveruser.auth.service.dto.IssuedTokens;

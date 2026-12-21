@@ -1,4 +1,4 @@
-package org.allright.serveruser.user.dto;
+package org.allright.serveruser.user.dto.response;
 
 import lombok.Builder;
 import org.allright.serveruser.auth.domain.ClientType;
