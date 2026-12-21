@@ -1,8 +1,8 @@
 package org.allright.serveruser.auth.service;
 
 import io.jsonwebtoken.Claims;
-import org.allright.serveruser.auth.dto.InitialPasswordRequest;
-import org.allright.serveruser.auth.dto.LoginRequest;
+import org.allright.serveruser.auth.dto.request.InitialPasswordRequest;
+import org.allright.serveruser.auth.dto.request.LoginRequest;
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.auth.exception.AuthErrorCode;
 import org.allright.serveruser.global.exception.CommonErrorCode;

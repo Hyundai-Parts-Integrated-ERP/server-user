@@ -1,7 +1,7 @@
 package org.allright.serveruser.user.repository;
 
 import org.allright.serveruser.user.domain.User;
-import org.allright.serveruser.user.dto.AdminUserSearchRequest;
+import org.allright.serveruser.user.dto.request.AdminUserSearchRequest;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;

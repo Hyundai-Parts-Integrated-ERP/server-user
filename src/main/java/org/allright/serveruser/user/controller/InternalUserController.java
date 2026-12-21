@@ -1,13 +1,12 @@
 package org.allright.serveruser.user.controller;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.user.controller.docs.InternalUserControllerDocs;
-import org.allright.serveruser.user.dto.InternalUserResponse;
-import org.allright.serveruser.user.dto.InternalUserSearchRequest;
-import org.allright.serveruser.user.dto.InternalUserNameResponse;
+import org.allright.serveruser.user.dto.response.InternalUserResponse;
+import org.allright.serveruser.user.dto.request.InternalUserSearchRequest;
+import org.allright.serveruser.user.dto.response.InternalUserNameResponse;
 import org.allright.serveruser.user.service.InternalUserService;
 import org.springframework.web.bind.annotation.*;
 

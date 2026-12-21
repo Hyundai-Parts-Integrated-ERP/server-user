@@ -1,4 +1,4 @@
-package org.allright.serveruser.user.dto;
+package org.allright.serveruser.auth.dto.response;
 
 import lombok.Builder;
 import org.allright.serveruser.user.domain.Role;
@@ -7,18 +7,17 @@ import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 
 @Builder
-public record CreateUserResponse(
+public record LoginResponse(
         String employeeNumber,
         String name,
         Role role,
         TenancyType tenancyType,
         String tenancyCode,
         String tenancyName,
-        UserStatus status,
-        String temporaryPassword
+        UserStatus status
 ) {
-    public static CreateUserResponse of(User user, String temporaryPassword) {
-        return CreateUserResponse.builder()
+    public static LoginResponse from(User user) {
+        return LoginResponse.builder()
                 .employeeNumber(user.getEmployeeNumber())
                 .name(user.getName())
                 .role(user.getRole())
@@ -26,7 +25,6 @@ public record CreateUserResponse(
                 .tenancyCode(user.getTenancyCode())
                 .tenancyName(user.getTenancyName())
                 .status(user.getStatus())
-                .temporaryPassword(temporaryPassword)
                 .build()
                 ;
     }

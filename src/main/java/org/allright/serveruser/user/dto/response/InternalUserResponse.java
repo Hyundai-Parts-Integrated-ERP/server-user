@@ -1,31 +1,25 @@
-package org.allright.serveruser.auth.dto;
+package org.allright.serveruser.user.dto.response;
 
 import lombok.Builder;
 import org.allright.serveruser.user.domain.Role;
-import org.allright.serveruser.user.domain.TenancyType;
 import org.allright.serveruser.user.domain.User;
 import org.allright.serveruser.user.domain.UserStatus;
 
 @Builder
-public record LoginResponse(
+public record InternalUserResponse(
         String employeeNumber,
         String name,
         Role role,
-        TenancyType tenancyType,
         String tenancyCode,
-        String tenancyName,
         UserStatus status
 ) {
-    public static LoginResponse from(User user) {
-        return LoginResponse.builder()
+    public static InternalUserResponse from(User user) {
+        return InternalUserResponse.builder()
                 .employeeNumber(user.getEmployeeNumber())
                 .name(user.getName())
                 .role(user.getRole())
-                .tenancyType(user.getTenancyType())
                 .tenancyCode(user.getTenancyCode())
-                .tenancyName(user.getTenancyName())
                 .status(user.getStatus())
-                .build()
-                ;
+                .build();
     }
 }
