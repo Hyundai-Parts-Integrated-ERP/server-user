@@ -5,12 +5,15 @@ import org.allright.serveruser.global.config.SecurityConfig;
 import org.allright.serveruser.user.domain.WorkContext;
 import org.allright.serveruser.user.dto.request.ChangePasswordRequest;
 import org.allright.serveruser.user.dto.response.LoginHistoryResponse;
+import org.allright.serveruser.user.dto.response.MyActivitiesResponse;
+import org.allright.serveruser.user.dto.response.MyActivityResponse;
 import org.allright.serveruser.user.dto.response.MyInfoResponse;
 import org.allright.serveruser.user.domain.Role;
 import org.allright.serveruser.user.domain.TenancyType;
 import org.allright.serveruser.user.domain.UserStatus;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
+import org.allright.serveruser.user.service.MyActivityService;
 import org.allright.serveruser.user.service.UserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -26,8 +29,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.allright.serveruser.support.GatewayHeaders.branchUser;
 import static org.allright.serveruser.support.GatewayHeaders.hqUser;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -55,6 +60,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private MyActivityService myActivityService;
 
     private MyInfoResponse createMyInfo() {
         return MyInfoResponse.builder()
@@ -290,6 +298,59 @@ class UserControllerTest {
                     .andExpect(status().isUnauthorized());
 
             verifyNoInteractions(userService);
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /me/activities")
+    class GetMyActivities {
+
+        private static final String ACTIVITIES_URL = ME_URL + "/activities";
+
+        @Test
+        @DisplayName("성공: 인증된 사용자 정보로 조회해 활동과 조회 실패 서비스를 응답한다")
+        void 내_활동_조회_성공() throws Exception {
+            given(myActivityService.getMyActivities(any())).willReturn(MyActivitiesResponse.of(
+                    List.of(MyActivityResponse.builder()
+                            .orderType("PO").orderNumber("PO-2026-0012")
+                            .action("CONFIRMED").occurredAt(CREATED_AT)
+                            .build()),
+                    List.of("sales")));
+
+            mockMvc.perform(get(ACTIVITIES_URL).with(hqUser(EMPLOYEE_NUMBER, Role.HQ_STAFF)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.activities.length()").value(1))
+                    .andExpect(jsonPath("$.activities[0].orderType").value("PO"))
+                    .andExpect(jsonPath("$.activities[0].orderNumber").value("PO-2026-0012"))
+                    .andExpect(jsonPath("$.activities[0].action").value("CONFIRMED"))
+                    .andExpect(jsonPath("$.activities[0].occurredAt").exists())
+                    .andExpect(jsonPath("$.unavailableServices[0]").value("sales"));
+
+            verify(myActivityService).getMyActivities(argThat(user ->
+                    EMPLOYEE_NUMBER.equals(user.employeeNumber()) && user.tenancyType() == TenancyType.HQ));
+        }
+
+        @Test
+        @DisplayName("성공: 지점 사용자는 지점 소속으로 서비스에 전달한다")
+        void 지점_사용자() throws Exception {
+            given(myActivityService.getMyActivities(any())).willReturn(MyActivitiesResponse.of(List.of(), List.of()));
+
+            mockMvc.perform(get(ACTIVITIES_URL).with(branchUser("BR001", Role.BRANCH_STAFF)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.activities").isEmpty())
+                    .andExpect(jsonPath("$.unavailableServices").isEmpty());
+
+            verify(myActivityService).getMyActivities(argThat(user ->
+                    "BR001".equals(user.employeeNumber()) && user.tenancyType() == TenancyType.BRANCH));
+        }
+
+        @Test
+        @DisplayName("실패: Gateway 인증 헤더가 없으면 401 - 서비스 미호출")
+        void 헤더가_없을_경우() throws Exception {
+            mockMvc.perform(get(ACTIVITIES_URL))
+                    .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(myActivityService);
         }
     }
 }
