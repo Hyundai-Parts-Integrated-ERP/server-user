@@ -16,9 +16,9 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import org.allright.serveruser.global.auth.AuthHeaders;
 import org.allright.serveruser.global.exception.ErrorResponse;
-import org.allright.serveruser.user.dto.InternalUserResponse;
-import org.allright.serveruser.user.dto.InternalUserSearchRequest;
-import org.allright.serveruser.user.dto.InternalUserNameResponse;
+import org.allright.serveruser.user.dto.response.InternalUserResponse;
+import org.allright.serveruser.user.dto.request.InternalUserSearchRequest;
+import org.allright.serveruser.user.dto.response.InternalUserNameResponse;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.MediaType;
 

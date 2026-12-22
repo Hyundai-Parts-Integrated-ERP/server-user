@@ -1,4 +1,4 @@
-package org.allright.serveruser.user.dto;
+package org.allright.serveruser.user.dto.response;
 
 import lombok.Builder;
 import org.allright.serveruser.user.domain.*;
@@ -6,39 +6,34 @@ import org.allright.serveruser.user.domain.*;
 import java.time.OffsetDateTime;
 
 @Builder
-public record AdminUserDetailResponse(
+public record AdminUserSummaryResponse(
         String employeeNumber,
         String name,
         String email,
         Role role,
         TenancyType tenancyType,
-        String tenancyCode,
         String tenancyName,
+        String tenancyCode,
         String position,
         WorkContext workContext,
         UserStatus status,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt,
         OffsetDateTime lastLoginAt,
-        OffsetDateTime passwordChangedAt
+        OffsetDateTime createdAt
 ) {
-    public static AdminUserDetailResponse from(User user) {
-        return AdminUserDetailResponse.builder()
+    public static AdminUserSummaryResponse from(User user) {
+        return AdminUserSummaryResponse.builder()
                 .employeeNumber(user.getEmployeeNumber())
                 .name(user.getName())
                 .email(user.getEmail())
                 .role(user.getRole())
                 .tenancyType(user.getTenancyType())
-                .tenancyCode(user.getTenancyCode())
                 .tenancyName(user.getTenancyName())
+                .tenancyCode(user.getTenancyCode())
                 .position(user.getPosition())
                 .workContext(user.getWorkContext())
                 .status(user.getStatus())
-                .createdAt(user.getCreatedAt())
-                .updatedAt(user.getUpdatedAt())
                 .lastLoginAt(user.getLastLoginAt())
-                .passwordChangedAt(user.getPasswordChangedAt())
-                .build()
-                ;
+                .createdAt(user.getCreatedAt())
+                .build();
     }
 }

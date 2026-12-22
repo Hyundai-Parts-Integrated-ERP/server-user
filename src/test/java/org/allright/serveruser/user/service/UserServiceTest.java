@@ -2,9 +2,9 @@ package org.allright.serveruser.user.service;
 
 import org.allright.serveruser.auth.domain.ClientType;
 import org.allright.serveruser.user.domain.*;
-import org.allright.serveruser.user.dto.ChangePasswordRequest;
-import org.allright.serveruser.user.dto.LoginHistoryResponse;
-import org.allright.serveruser.user.dto.MyInfoResponse;
+import org.allright.serveruser.user.dto.request.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.response.LoginHistoryResponse;
+import org.allright.serveruser.user.dto.response.MyInfoResponse;
 import org.allright.serveruser.user.exception.UserErrorCode;
 import org.allright.serveruser.global.exception.BusinessException;
 import org.allright.serveruser.auth.repository.RefreshTokenRepository;

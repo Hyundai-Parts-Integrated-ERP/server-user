@@ -49,3 +49,7 @@ internal:
 services:
   inventory:
     base-url: ${INVENTORY_SERVICE_URL}
+  procurement:
+    base-url: ${PROCUREMENT_SERVICE_URL:http://localhost:8084}
+  sales:
+    base-url: ${SALES_SERVICE_URL:http://localhost:8085}

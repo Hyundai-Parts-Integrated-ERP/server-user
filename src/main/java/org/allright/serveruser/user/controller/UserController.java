@@ -4,10 +4,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.allright.serveruser.global.auth.AuthenticatedUser;
 import org.allright.serveruser.user.controller.docs.UserControllerDocs;
-import org.allright.serveruser.user.dto.ChangePasswordRequest;
-import org.allright.serveruser.user.dto.LoginHistoryResponse;
-import org.allright.serveruser.user.dto.MyInfoResponse;
-import org.allright.serveruser.global.auth.AuthHeaders;
+import org.allright.serveruser.user.dto.request.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.response.LoginHistoryResponse;
+import org.allright.serveruser.user.dto.response.MyActivitiesResponse;
+import org.allright.serveruser.user.dto.response.MyInfoResponse;
+import org.allright.serveruser.user.service.MyActivityService;
 import org.allright.serveruser.user.service.UserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +22,7 @@ import java.util.List;
 public class UserController implements UserControllerDocs {
 
     private final UserService userService;
+    private final MyActivityService myActivityService;
 
     @Override
     @PatchMapping("/me/password")
@@ -44,5 +46,13 @@ public class UserController implements UserControllerDocs {
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return userService.getMyLoginHistories(user.employeeNumber());
+    }
+
+    @Override
+    @GetMapping("/me/activities")
+    public MyActivitiesResponse getMyActivities(
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return myActivityService.getMyActivities(user);
     }
 }

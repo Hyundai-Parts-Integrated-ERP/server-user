@@ -1,4 +1,4 @@
-package org.allright.serveruser.user.dto;
+package org.allright.serveruser.user.dto.request;
 
 import jakarta.validation.constraints.*;
 import org.allright.serveruser.user.domain.Role;

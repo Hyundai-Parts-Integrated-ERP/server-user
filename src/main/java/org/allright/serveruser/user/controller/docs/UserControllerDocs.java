@@ -10,9 +10,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.allright.serveruser.global.auth.AuthenticatedUser;
-import org.allright.serveruser.user.dto.ChangePasswordRequest;
-import org.allright.serveruser.user.dto.LoginHistoryResponse;
-import org.allright.serveruser.user.dto.MyInfoResponse;
+import org.allright.serveruser.user.dto.request.ChangePasswordRequest;
+import org.allright.serveruser.user.dto.response.LoginHistoryResponse;
+import org.allright.serveruser.user.dto.response.MyActivitiesResponse;
+import org.allright.serveruser.user.dto.response.MyInfoResponse;
 import org.allright.serveruser.global.exception.ErrorResponse;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -167,4 +168,74 @@ public interface UserControllerDocs {
                             schema = @Schema(implementation = ErrorResponse.class)))
     })
     List<LoginHistoryResponse> getMyLoginHistories(@Parameter(hidden = true) AuthenticatedUser user);
+
+    @Operation(summary = "내 활동 조회",
+            description = """
+                로그인한 사용자 본인이 처리한 구매 주문(PO)·지점 발주(SO) 활동을 합쳐 최신순으로 최대 5건 조회함
+                - 마이페이지의 내 활동 표시용이며, 페이지네이션 없이 응답함
+                - Procurement·Sales 서비스의 내부 API를 호출해 합침
+                  - 본사 사용자(ADMIN, HQ_MANAGER, HQ_STAFF): PO와 SO 활동
+                  - 지점 사용자(BRANCH_MANAGER, BRANCH_STAFF): SO 활동만 (구매 권한이 없어 PO는 조회하지 않음)
+                - 조회에 실패한 서비스가 있어도 200으로 응답하며, 실패한 서비스 이름을 `unavailableServices`에 담음
+                  - 값: `procurement`, `sales`
+                  - 지점 사용자가 PO를 조회하지 않는 것은 실패가 아니므로 포함하지 않음
+                - 활동이 없으면 `activities`는 빈 배열(`[]`)
+                - `activities[]`
+                  - `orderType`: `PO`(구매 주문), `SO`(지점 발주)
+                  - `orderNumber`: 주문 번호
+                  - `action`: 처리 종류
+                    - PO: `CREATED`, `MODIFIED`, `CONFIRMED`, `RECEIVED`, `CANCELED`
+                    - SO: `REQUESTED`, `APPROVED`, `REJECTED`, `CANCELED`, `RECEIVED`
+                  - `occurredAt`: 처리 시각
+                """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공 (일부 서비스 조회 실패 포함)",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = MyActivitiesResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "OK", summary = "정상 조회", value = """
+                                        {
+                                            "activities": [
+                                                {
+                                                    "orderType": "PO",
+                                                    "orderNumber": "PO-2026-0012",
+                                                    "action": "CONFIRMED",
+                                                    "occurredAt": "2026-12-21T14:30:00+09:00"
+                                                },
+                                                {
+                                                    "orderType": "SO",
+                                                    "orderNumber": "SO-2026-0007",
+                                                    "action": "APPROVED",
+                                                    "occurredAt": "2026-12-21T11:00:00+09:00"
+                                                }
+                                            ],
+                                            "unavailableServices": []
+                                        }
+                                        """),
+                                    @ExampleObject(name = "PARTIAL", summary = "Sales 조회 실패", value = """
+                                        {
+                                            "activities": [
+                                                {
+                                                    "orderType": "PO",
+                                                    "orderNumber": "PO-2026-0012",
+                                                    "action": "CONFIRMED",
+                                                    "occurredAt": "2026-12-21T14:30:00+09:00"
+                                                }
+                                            ],
+                                            "unavailableServices": ["sales"]
+                                        }
+                                        """)
+                            })),
+
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "- `UNAUTHENTICATED`: Gateway 인증 헤더가 없는 경우",
+                    content = @Content(
+                            mediaType = JSON,
+                            schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    MyActivitiesResponse getMyActivities(@Parameter(hidden = true) AuthenticatedUser user);
 }
